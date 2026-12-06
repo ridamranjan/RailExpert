@@ -1,5 +1,7 @@
 package com.re.railexpert.screen.searchtrain
 
+import com.re.railexpert.screen.common.railwayTime
+import com.re.railexpert.screen.common.timetableTime
 import android.os.SystemClock
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -167,12 +169,12 @@ private fun SeatJourneyCard(
             SeatIdentifier(journey.train.number, journey.train.name, train = true)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(journey.departure.departure ?: "—", fontWeight = FontWeight.SemiBold)
+                    Text(timetableTime(journey.departure.departure), fontWeight = FontWeight.SemiBold)
                     SeatIdentifier(from.code, from.name)
                 }
                 Text(journey.duration, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(journey.arrival.arrival ?: "—", fontWeight = FontWeight.SemiBold)
+                    Text(timetableTime(journey.arrival.arrival), fontWeight = FontWeight.SemiBold)
                     SeatIdentifier(to.code, to.name)
                 }
             }
@@ -213,7 +215,6 @@ private fun ClassSeatCard(cabin: String, quota: SeatQuota, seats: MockSeat, refr
     val colors = MaterialTheme.colorScheme
     val accent = seats.status.accent(colors.surfaceContainer)
     val background = lerp(colors.surfaceContainer, accent, .14f)
-    val time = remember { DateTimeFormatter.ofPattern("HH:mm:ss", Locale.ENGLISH).withZone(searchRailZone) }
     Surface(
         modifier = Modifier.width(184.dp), shape = RoundedCornerShape(16.dp),
         color = background, border = BorderStroke(1.dp, lerp(colors.outlineVariant, accent, .42f))
@@ -229,7 +230,7 @@ private fun ClassSeatCard(cabin: String, quota: SeatQuota, seats: MockSeat, refr
                     Text("$it% Chance", Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium)
                 }
             }
-            Text(if (refreshedAt == null) "Sample availability" else "Sample checked ${time.format(Instant.ofEpochMilli(refreshedAt))} IST",
+            Text(if (refreshedAt == null) "Sample availability" else "Sample checked ${railwayTime(Instant.ofEpochMilli(refreshedAt).atZone(searchRailZone), withSeconds = true)} IST",
                 style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
         }
     }

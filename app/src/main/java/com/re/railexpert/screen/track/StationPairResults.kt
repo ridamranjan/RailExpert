@@ -1,5 +1,6 @@
 package com.re.railexpert.screen.track
 
+import com.re.railexpert.screen.common.timetableTime
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -80,7 +81,7 @@ private fun EndpointTime(title: String, time: String?, station: StationEntry, mo
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(title, style = typography.labelMedium, color = secondary)
-        Text(time ?: "—", style = typography.titleMedium)
+        Text(timetableTime(time), style = typography.titleMedium)
         Text(station.label, style = typography.bodySmall, color = secondary)
     }
 }

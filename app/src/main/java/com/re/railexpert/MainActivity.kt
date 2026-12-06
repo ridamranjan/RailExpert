@@ -7,14 +7,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -44,7 +40,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import com.re.railexpert.screen.pnr.BinRetention
-import com.re.railexpert.screen.pnr.BinRetentionCard
+import com.re.railexpert.screen.common.ClockFormat
+import com.re.railexpert.screen.common.LocalClockFormat
+import com.re.railexpert.screens.settings.SettingsPage
+import com.re.railexpert.screens.settings.SettingsScreen
 import com.re.railexpert.screen.pnr.BinRetentionDialog
 import com.re.railexpert.screen.pnr.MockPnrStore
 import com.re.railexpert.screen.pnr.PnrScreen
@@ -69,9 +68,13 @@ private enum class Appearance(val label: String) { SYSTEM("System"), LIGHT("Ligh
 private fun RailExpert(lifecycle: Lifecycle) {
     val context = LocalContext.current
     val preferences = remember(context) { context.getSharedPreferences("railexpert", Context.MODE_PRIVATE) }
-    var appearance by remember {
-        mutableStateOf(Appearance.entries.find { it.name == preferences.getString("appearance", null) } ?: Appearance.SYSTEM)
+    val appearance = remember(preferences) {
+        Appearance.entries.find { it.name == preferences.getString("appearance", null) } ?: Appearance.SYSTEM
     }
+    var clockFormat by remember(preferences) {
+        mutableStateOf(ClockFormat.entries.find { it.name == preferences.getString("clock_format", null) } ?: ClockFormat.HOUR_24)
+    }
+    var settingsPage by rememberSaveable { mutableStateOf(SettingsPage.HOME) }
     var destination by rememberSaveable { mutableStateOf(Destination.HOME) }
     var feature by rememberSaveable { mutableStateOf(Feature.PNR) }
     var trackSubscreen by rememberSaveable { mutableStateOf(false) }
@@ -111,88 +114,101 @@ private fun RailExpert(lifecycle: Lifecycle) {
     }
 
     RailExpertTheme(darkTheme = appearance == Appearance.DARK || appearance == Appearance.SYSTEM && systemDark) {
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            topBar = {
-                if (destination == Destination.HOME && !fullTrackScreen && !fullSearchScreen && !(feature == Feature.PNR && (showBin || addingPnr || openedPnr != null))) {
-                    Surface(color = MaterialTheme.colorScheme.background) {
-                        Row(
-                            Modifier.statusBarsPadding().fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp)
-                                .clip(RoundedCornerShape(26.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
-                                .selectableGroup().padding(4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Feature.entries.forEach { item ->
-                                val selected = feature == item
-                                Box(
-                                    Modifier.weight(if (item == Feature.PNR) .7f else 1.2f)
-                                        .clip(RoundedCornerShape(24.dp))
-                                        .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
-                                        .selectable(selected, role = Role.Tab) { feature = item }
-                                        .heightIn(min = 46.dp).padding(horizontal = 4.dp, vertical = 6.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(item.label, style = MaterialTheme.typography.labelLarge,
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
+        CompositionLocalProvider(LocalClockFormat provides clockFormat) {
+            Scaffold(
+                containerColor = MaterialTheme.colorScheme.background,
+                topBar = {
+                    if (destination == Destination.HOME && !fullTrackScreen && !fullSearchScreen && !(feature == Feature.PNR && (showBin || addingPnr || openedPnr != null))) {
+                        Surface(color = MaterialTheme.colorScheme.background) {
+                            Row(
+                                Modifier.statusBarsPadding().fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp)
+                                    .clip(RoundedCornerShape(26.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .selectableGroup().padding(4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Feature.entries.forEach { item ->
+                                    val selected = feature == item
+                                    Box(
+                                        Modifier.weight(if (item == Feature.PNR) .7f else 1.2f)
+                                            .clip(RoundedCornerShape(24.dp))
+                                            .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                            .selectable(selected, role = Role.Tab) { feature = item }
+                                            .heightIn(min = 46.dp).padding(horizontal = 4.dp, vertical = 6.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(item.label, style = MaterialTheme.typography.labelLarge,
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
                                 }
                             }
                         }
                     }
-                }
-            },
-            bottomBar = {
-                if (!fullTrackScreen && !fullSearchScreen) NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
-                    Destination.entries.forEach { item ->
-                        NavigationBarItem(
-                            selected = item == destination,
-                            onClick = {
-                                destination = item
-                                fromBin = false
-                            },
-                            icon = { NavIcon(item) },
-                            label = { Text(item.label) }
-                        )
+                },
+                bottomBar = {
+                    if (!fullTrackScreen && !fullSearchScreen) NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+                        Destination.entries.forEach { item ->
+                            NavigationBarItem(
+                                selected = item == destination,
+                                onClick = {
+                                    if (item == Destination.SETTINGS) settingsPage = SettingsPage.HOME
+                                    destination = item
+                                    fromBin = false
+                                },
+                                icon = { NavIcon(item) },
+                                label = { Text(item.label) }
+                            )
+                        }
                     }
                 }
-            }
-        ) { insets ->
-            val page = when (destination) {
-                Destination.HOME -> feature.name
-                Destination.OTHER -> "other"
-                Destination.SETTINGS -> "settings"
-            }
-            Crossfade(
-                targetState = page, modifier = Modifier.padding(insets).imePadding().fillMaxSize(),
-                animationSpec = tween(180), label = "Screen"
-            ) { screen ->
-                pageState.SaveableStateProvider(screen) {
-                    if (screen == Feature.TRACK.name) {
-                        TrackTrain(
-                            onSubscreen = { open, run ->
-                                trackSubscreen = open
-                                trackRun = run
-                            }
-                        )
-                        return@SaveableStateProvider
-                    }
-                    if (screen == Feature.SEATS.name) {
-                        SearchTrain { seatResults = it }
-                        return@SaveableStateProvider
-                    }
-                    if (screen == "other") {
-                        OthersHomeScreen()
-                        return@SaveableStateProvider
-                    }
-                    val scroll = rememberScrollState()
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                        Column(
-                            Modifier.widthIn(max = 620.dp).fillMaxWidth().verticalScroll(scroll)
-                                .padding(horizontal = 22.dp, vertical = 15.dp),
-                            verticalArrangement = Arrangement.spacedBy(17.dp)
-                        ) {
-                            when (screen) {
-                                Feature.PNR.name -> PnrScreen(
+            ) { insets ->
+                val page = when (destination) {
+                    Destination.HOME -> feature.name
+                    Destination.OTHER -> "other"
+                    Destination.SETTINGS -> "settings"
+                }
+                Crossfade(
+                    targetState = page, modifier = Modifier.padding(insets).imePadding().fillMaxSize(),
+                    animationSpec = tween(180), label = "Screen"
+                ) { screen ->
+                    pageState.SaveableStateProvider(screen) {
+                        if (screen == Feature.TRACK.name) {
+                            TrackTrain(
+                                onSubscreen = { open, run ->
+                                    trackSubscreen = open
+                                    trackRun = run
+                                }
+                            )
+                            return@SaveableStateProvider
+                        }
+                        if (screen == Feature.SEATS.name) {
+                            SearchTrain { seatResults = it }
+                            return@SaveableStateProvider
+                        }
+                        if (screen == "other") {
+                            OthersHomeScreen()
+                            return@SaveableStateProvider
+                        }
+                        if (screen == "settings") {
+                            SettingsScreen(
+                                page = settingsPage, navigate = { settingsPage = it }, appearance = appearance.label,
+                                clockFormat = clockFormat, changeClock = {
+                                    clockFormat = it
+                                    preferences.edit().putString("clock_format", it.name).apply()
+                                },
+                                retention = retention, highlightRetention = fromBin,
+                                openRetention = { showRetention = true }
+                            )
+                            return@SaveableStateProvider
+                        }
+                        val scroll = rememberScrollState()
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                            Column(
+                                Modifier.widthIn(max = 620.dp).fillMaxWidth().verticalScroll(scroll)
+                                    .padding(horizontal = 22.dp, vertical = 15.dp),
+                                verticalArrangement = Arrangement.spacedBy(17.dp)
+                            ) {
+                                PnrScreen(
                                     scroll = scroll,
                                     showBin = showBin,
                                     setShowBin = { showBin = it },
@@ -204,14 +220,11 @@ private fun RailExpert(lifecycle: Lifecycle) {
                                     binRevision = binRevision,
                                     binChanged = { binRevision++ },
                                     openRetention = {
+                                        settingsPage = SettingsPage.HOME
                                         fromBin = true
                                         destination = Destination.SETTINGS
                                     }
                                 )
-                                else -> SettingsScreen(appearance, retention, highlightRetention = fromBin, openRetention = { showRetention = true }) {
-                                    appearance = it
-                                    preferences.edit().putString("appearance", it.name).apply()
-                                }
                             }
                         }
                     }
@@ -336,32 +349,4 @@ internal fun InfoRow(title: String, detail: String, end: String? = null) {
         }
         if (end != null) Tag(end)
     }
-}
-
-@Composable
-private fun ChoiceRow(values: List<String>, selected: String, onSelect: (String) -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState()).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-        values.forEach { value ->
-            FilterChip(selected = selected == value, onClick = { onSelect(value) }, label = { Text(value) })
-        }
-    }
-}
-
-@Composable
-private fun SettingsScreen(
-    appearance: Appearance,
-    retention: BinRetention,
-    highlightRetention: Boolean,
-    openRetention: () -> Unit,
-    change: (Appearance) -> Unit
-) {
-    Hero("Preferences", "Settings", "Choose how RailExpert looks on this device.")
-    Panel {
-        Section("Appearance")
-        ChoiceRow(Appearance.entries.map { it.label }, appearance.label) { label ->
-            change(Appearance.entries.first { it.label == label })
-        }
-    }
-    BinRetentionCard(retention, highlightRetention, openRetention)
-    Panel { InfoRow("Mock data", "Searches and results are simulated on this device.") }
 }

@@ -1,5 +1,6 @@
 package com.re.railexpert.screen.track
 
+import com.re.railexpert.screen.common.railwayTime
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -39,10 +40,10 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val railZone = ZoneId.of("Asia/Kolkata")
-private val reportTime = DateTimeFormatter.ofPattern("HH:mm").withZone(railZone)
 
+@Composable
 internal fun delayedSampleTime(time: String?): String =
-    time?.let { LocalTime.parse(it).plusMinutes(12).toString() } ?: "—"
+    time?.let { railwayTime(LocalTime.parse(it).plusMinutes(12)) } ?: "—"
 
 private enum class PreviewMode(val label: String, val glyph: TrackGlyph) {
     NTES("NTES", TrackGlyph.WIFI), CELL("Cell Tower", TrackGlyph.CELL), GPS("GPS", TrackGlyph.GPS);
@@ -206,7 +207,7 @@ private fun TrackRunFooter(
                     Text(status, style = MaterialTheme.typography.titleMedium)
                     val update = if (count == 0) "Sample report" else "Sample report refreshed"
                     Text("${mode.label} · $update", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                    Text("Updated ${reportTime.format(Instant.ofEpochMilli(reportAt))} IST",
+                    Text("Updated ${railwayTime(Instant.ofEpochMilli(reportAt).atZone(railZone))} IST",
                         style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                 }
                 if (mode == PreviewMode.GPS) {

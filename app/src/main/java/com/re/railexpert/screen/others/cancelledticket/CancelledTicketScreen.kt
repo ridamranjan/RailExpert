@@ -42,7 +42,6 @@ private val notices = listOf(
     Disruption("11019", DisruptionType.RESCHEDULED, "The sample departure from Mumbai CSMT moves from 14:00 to 16:30.")
 )
 private val clockDate = DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.ENGLISH).withZone(otherRailZone)
-private val clockTime = DateTimeFormatter.ofPattern("HH:mm:ss 'IST'", Locale.ENGLISH).withZone(otherRailZone)
 
 @Composable
 internal fun CancelledTicketScreen(back: () -> Unit) {
@@ -85,7 +84,7 @@ internal fun CancelledTicketScreen(back: () -> Unit) {
                             }
                             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(clockDate.format(now), style = MaterialTheme.typography.labelMedium)
-                                Text(clockTime.format(now), style = MaterialTheme.typography.titleMedium)
+                                Text("${railwayTime(now.atZone(otherRailZone), withSeconds = true)} IST", style = MaterialTheme.typography.titleMedium)
                             }
                             PreviewRefreshButton(refresh)
                         }

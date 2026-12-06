@@ -140,7 +140,7 @@ private fun TimingRow(label: String, time: String, delay: Int) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.labelMedium)
-            Text("Scheduled $time · Expected ${LocalTime.parse(time).plusMinutes(delay.toLong())}",
+            Text("Scheduled ${timetableTime(time)} · Expected ${railwayTime(LocalTime.parse(time).plusMinutes(delay.toLong()))}",
                 style = MaterialTheme.typography.bodySmall)
         }
         OtherBadge(if (delay > 0) "+$delay min" else "On time", alert = delay > 0)

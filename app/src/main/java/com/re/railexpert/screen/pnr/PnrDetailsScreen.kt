@@ -108,7 +108,7 @@ private fun RouteStation(role: String, name: String, time: ZonedDateTime, modifi
     Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(name, modifier = Modifier.clearAndSetSemantics { contentDescription = "$role: $name" },
             style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Text("${time.format(journeyTimeFormat)} IST", style = MaterialTheme.typography.bodySmall)
+        Text("${journeyTimeLabel(time)} IST", style = MaterialTheme.typography.bodySmall)
     }
 }
 

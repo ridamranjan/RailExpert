@@ -1,5 +1,7 @@
 package com.re.railexpert.screen.pnr
 
+import com.re.railexpert.screen.common.railwayTime
+import androidx.compose.runtime.Composable
 import android.content.Context
 import java.time.Instant
 import java.time.ZoneId
@@ -40,9 +42,18 @@ internal data class MockReservation(
 }
 
 internal val railwayZone: ZoneId = ZoneId.of("Asia/Kolkata")
-internal val journeyTimeFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("dd MMM · HH:mm", Locale.ENGLISH)
-private val checkedTimeFormat = DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm:ss", Locale.ENGLISH).withZone(railwayZone)
-internal fun timeLabel(epochMillis: Long): String = checkedTimeFormat.format(Instant.ofEpochMilli(epochMillis)) + " IST"
+private val journeyDateFormat = DateTimeFormatter.ofPattern("dd MMM", Locale.ENGLISH)
+private val checkedDateFormat = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH)
+
+@Composable
+internal fun journeyTimeLabel(time: ZonedDateTime): String =
+    "${journeyDateFormat.format(time)} · ${railwayTime(time)}"
+
+@Composable
+internal fun timeLabel(epochMillis: Long): String {
+    val time = Instant.ofEpochMilli(epochMillis).atZone(railwayZone)
+    return "${checkedDateFormat.format(time)}, ${railwayTime(time, withSeconds = true)} IST"
+}
 
 /** Two-field records from the prior prototype are read as active journeys. */
 internal class MockPnrStore(context: Context, private val now: () -> Long = System::currentTimeMillis) {

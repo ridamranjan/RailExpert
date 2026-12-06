@@ -1,5 +1,6 @@
 package com.re.railexpert.screen.track
 
+import com.re.railexpert.screen.common.timetableTime
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -217,7 +218,7 @@ private fun StopTag(label: String) {
 private fun TimeCell(scheduled: String?, fallback: String?, state: StopState, modifier: Modifier, align: Alignment.Horizontal = Alignment.Start) {
     val showObservation = scheduled != null && state != StopState.UPCOMING
     Column(modifier, horizontalAlignment = align, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(scheduled ?: fallback ?: "—", style = MaterialTheme.typography.bodyMedium, color = Color.White)
+        Text(timetableTime(scheduled ?: fallback), style = MaterialTheme.typography.bodyMedium, color = Color.White)
         if (showObservation || fallback == null) {
             Text(if (showObservation) delayedSampleTime(scheduled) else "—", style = MaterialTheme.typography.bodySmall,
                 color = if (showObservation) trackingLate else MaterialTheme.colorScheme.onSurfaceVariant)

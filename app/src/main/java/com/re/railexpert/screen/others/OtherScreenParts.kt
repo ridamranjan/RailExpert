@@ -1,5 +1,6 @@
 package com.re.railexpert.screen.others
 
+import com.re.railexpert.screen.common.railwayTime
 import android.os.SystemClock
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
@@ -23,8 +24,12 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 internal val otherRailZone: ZoneId = ZoneId.of("Asia/Kolkata")
-private val snapshotFormat = DateTimeFormatter.ofPattern("d MMM, HH:mm:ss 'IST'", Locale.ENGLISH).withZone(otherRailZone)
-internal fun sampleTime(at: Long): String = snapshotFormat.format(Instant.ofEpochMilli(at))
+private val snapshotFormat = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
+@Composable
+internal fun sampleTime(at: Long): String {
+    val time = Instant.ofEpochMilli(at).atZone(otherRailZone)
+    return "${snapshotFormat.format(time)}, ${railwayTime(time, withSeconds = true)} IST"
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

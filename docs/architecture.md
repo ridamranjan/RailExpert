@@ -2,7 +2,7 @@
 
 ## Current prototype
 
-The single Android module uses Material 3 and Compose. The app shell owns bottom navigation and exposes the PNR, Track Train, and Search Train tabs only on Home. Other uses a two-column home grid in `screen.others.home`. The grid opens independent screens in `screen.others.upcomingtrains`, `stationamenities`, `cancelledticket`, `farepricecalculator`, and `traindelays` under the same parent package. Saveable Compose state retains each prototype screen's inputs across navigation, and Android preferences store appearance. All enquiry data is synthetic and local.
+The single Android module uses Material 3 and Compose. The app shell owns bottom navigation and exposes the PNR, Track Train, and Search Train tabs only on Home. Other uses a two-column home grid in `screen.others.home`. The grid opens independent screens in `screen.others.upcomingtrains`, `stationamenities`, `cancelledticket`, `farepricecalculator`, and `traindelays` under the same parent package. Saveable Compose state retains each prototype screen's inputs across navigation, and Android preferences store the existing appearance and the selected clock format. All enquiry data is synthetic and local.
 
 The PNR tab opens on a saved-journey list. A compact header opens the Add PNR screen, which validates ten ASCII digits, including leading zeros. On entry, a foreground Add PNR screen fills a blank field with a ten-digit plain-text clipboard value one digit at a time. Manual edits stop the animation, and a clipboard fill never submits a check. Saved cards show the train, route, schedule, full PNR, last check and status. The list groups sample journeys by their scheduled times in IST. Copy places the full PNR on the standard Android clipboard. A first check saves the number, check time and revision to app-private preferences and opens details. The train and passenger fixture is reconstructed from that record. The original check date anchors the mock schedule even after a refresh. Selecting or resubmitting a saved PNR opens the same snapshot without changing its check time. Manual refresh updates the saved check time and revision. The first refresh simulates the second passenger moving from RAC to confirmed. Android backup and device transfer rules exclude these preferences.
 
@@ -45,3 +45,9 @@ Keep this document and the README aligned with each implementation change. Revis
 - Fare Price Calculator validates a five-digit train number and matches the station pair against its sample route. The journey date is today or later in IST. Classes are 2S, SL, 3E, 3A, 2A, 1A, CC and EC. Quotas are General, Tatkal, Ladies, and Lower Berth / Senior Citizen. Its fares are illustrative local calculations.
 - Train Delays accepts a train name or number and shows sample daily arrival delays, their average, and the longest delay for supported trains.
 - Refresh is simulated locally. The sample controls retain the reference cooldowns of 5 minutes for upcoming trains, 24 hours for amenities, and 2 minutes for cancellations.
+
+## Settings
+
+Settings screens live in `com.re.railexpert.screens.settings`. The overview opens App Theme and Help & Support as separate screens. Theme controls update a local preview of appearance, palette and background. Reset restores the preview defaults. Help & Support displays placeholder entries for Policies and Legal, Report a Bug, Source Code and License.
+
+Time Format saves the user's 12-hour or 24-hour preference and applies it to railway clocks, timestamps and timetables while keeping displayed railway times in IST. PNR Bin retention still opens its existing editor from the Settings overview, and the Bin shortcut still highlights the retention card.

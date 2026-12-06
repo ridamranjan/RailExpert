@@ -187,8 +187,8 @@ private fun SavedJourneyCard(reservation: MockReservation, onOpen: (() -> Unit)?
             }
             Text("Bhubaneswar → Mumbai CSMT", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(reservation.departure.format(journeyTimeFormat), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                Text(reservation.arrival.format(journeyTimeFormat), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                Text(journeyTimeLabel(reservation.departure), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                Text(journeyTimeLabel(reservation.arrival), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
                     textAlign = TextAlign.End)
             }
             HorizontalDivider()

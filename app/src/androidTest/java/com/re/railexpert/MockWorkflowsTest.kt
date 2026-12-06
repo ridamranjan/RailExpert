@@ -386,4 +386,41 @@ class MockWorkflowsTest {
         compose.onNodeWithText("Home").performClick()
         compose.onNodeWithText("Track Train").assertIsDisplayed()
     }
+
+    @Test
+    fun settingsThemePreviewAndSupportStayLocalAndClockFormatsChange() {
+        val preferences = compose.activity.getSharedPreferences("railexpert", 0)
+        val previousClock = preferences.getString("clock_format", null)
+        val previousAppearance = preferences.getString("appearance", null)
+        try {
+            compose.onNodeWithText("Settings").performClick()
+            compose.onNodeWithText("12-hour").performScrollTo().performClick().assertIsSelected()
+            org.junit.Assert.assertEquals("HOUR_12", preferences.getString("clock_format", null))
+
+            compose.onNodeWithText("App Theme").performScrollTo().performClick()
+            compose.onNodeWithText("Live Preview").assertIsDisplayed()
+            compose.onNodeWithText("Dark").performScrollTo().performClick().assertIsSelected()
+            compose.onNodeWithText("Forest").performScrollTo().performClick()
+            compose.onNodeWithText("Gradient").performScrollTo().performClick()
+            compose.onNodeWithText("Preview · Dark · Forest · Gradient").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Reset to Default").performScrollTo().performClick()
+            compose.onNodeWithText("Preview · System · Ocean · Simplified").assertIsDisplayed()
+            org.junit.Assert.assertEquals(previousAppearance, preferences.getString("appearance", null))
+
+            androidx.test.espresso.Espresso.pressBack()
+            compose.onNodeWithText("Help & Support").performScrollTo().performClick()
+            listOf("Policies and Legal", "Report a Bug", "Source Code", "License").forEach { label ->
+                compose.onNodeWithText(label).performScrollTo().assertIsDisplayed()
+                compose.onNode(hasText(label) and hasClickAction()).assertDoesNotExist()
+            }
+            androidx.test.espresso.Espresso.pressBack()
+            compose.onNodeWithText("Change retention").performScrollTo().assertIsDisplayed()
+
+            compose.onNodeWithText("Other").performClick()
+            compose.onNodeWithText("Cancelled Ticket").performScrollTo().performClick()
+            org.junit.Assert.assertTrue(compose.onAllNodes(hasText("M IST", substring = true)).fetchSemanticsNodes().isNotEmpty())
+        } finally {
+            compose.runOnIdle { preferences.edit().putString("clock_format", previousClock).commit() }
+        }
+    }
 }

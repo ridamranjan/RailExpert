@@ -1,0 +1,141 @@
+package com.re.railexpert.screens.settings
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.re.railexpert.BackBubble
+import com.re.railexpert.Hero
+import com.re.railexpert.Panel
+import com.re.railexpert.Section
+import com.re.railexpert.screen.common.ClockFormat
+import com.re.railexpert.screen.common.SearchGlyph
+import com.re.railexpert.screen.common.SearchIcon
+import com.re.railexpert.screen.pnr.BinRetention
+import com.re.railexpert.screen.pnr.BinRetentionCard
+
+internal enum class SettingsPage { HOME, THEME, SUPPORT }
+
+@Composable
+internal fun SettingsScreen(
+    page: SettingsPage,
+    navigate: (SettingsPage) -> Unit,
+    appearance: String,
+    clockFormat: ClockFormat,
+    changeClock: (ClockFormat) -> Unit,
+    retention: BinRetention,
+    highlightRetention: Boolean,
+    openRetention: () -> Unit
+) {
+    val back = { navigate(SettingsPage.HOME) }
+    BackHandler(page != SettingsPage.HOME, onBack = back)
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        key(page) {
+            Column(
+                Modifier.widthIn(max = 620.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+                    .padding(horizontal = 22.dp, vertical = 15.dp),
+                verticalArrangement = Arrangement.spacedBy(15.dp)
+            ) {
+                when (page) {
+                    SettingsPage.HOME -> {
+                        Hero("Preferences", "Settings", "Manage appearance, journey preferences and support.")
+                        SettingsRow("App Theme", "Appearance, colors and background", SettingsGlyph.THEME) {
+                            navigate(SettingsPage.THEME)
+                        }
+                        Panel {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                SettingsMark(SettingsGlyph.CLOCK)
+                                Section("Time Format")
+                            }
+                            FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ClockFormat.entries.forEach { format ->
+                                    FilterChip(clockFormat == format, { changeClock(format) }, { Text(format.label) })
+                                }
+                            }
+                            Text("Example in IST  ·  ${clockFormat.sample}", style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        BinRetentionCard(retention, highlightRetention, openRetention)
+                        SettingsRow("Help & Support", "Policies, issues and project information", SettingsGlyph.HELP) {
+                            navigate(SettingsPage.SUPPORT)
+                        }
+                    }
+                    SettingsPage.THEME -> {
+                        BackBubble("Back", back)
+                        AppThemeScreen(appearance)
+                    }
+                    SettingsPage.SUPPORT -> {
+                        BackBubble("Back", back)
+                        HelpSupportScreen()
+                    }
+                }
+            }
+        }
+    }
+}
+
+internal enum class SettingsGlyph { THEME, CLOCK, HELP, LEGAL, BUG, CODE, LICENSE }
+
+@Composable
+internal fun SettingsRow(title: String, detail: String, glyph: SettingsGlyph, open: (() -> Unit)? = null) {
+    val shape = RoundedCornerShape(21.dp)
+    val content: @Composable () -> Unit = {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            SettingsMark(glyph)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, fontWeight = FontWeight.SemiBold)
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (open != null) SearchIcon(SearchGlyph.NEXT)
+        }
+    }
+    if (open == null) Surface(Modifier.fillMaxWidth(), shape = shape, content = content)
+    else Surface(onClick = open, modifier = Modifier.fillMaxWidth(), shape = shape, content = content)
+}
+
+@Composable
+private fun SettingsMark(glyph: SettingsGlyph) {
+    val colors = MaterialTheme.colorScheme
+    Surface(shape = RoundedCornerShape(13.dp), color = colors.secondaryContainer, contentColor = colors.onSecondaryContainer) {
+        Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+            val ink = LocalContentColor.current
+            Canvas(Modifier.size(22.dp)) {
+                val scale = size.width / 24f
+                val width = 1.7f * scale
+                fun at(x: Int, y: Int) = Offset(x * scale, y * scale)
+                fun line(x: Int, y: Int, endX: Int, endY: Int) =
+                    drawLine(ink, at(x, y), at(endX, endY), width, StrokeCap.Round)
+                fun circle(x: Int, y: Int, r: Int) = drawCircle(ink, r * scale, at(x, y), style = Stroke(width))
+                when (glyph) {
+                    SettingsGlyph.THEME -> { circle(12, 12, 8); line(12, 4, 12, 20); line(12, 8, 17, 8)
+                        line(12, 12, 19, 12); line(12, 16, 17, 16) }
+                    SettingsGlyph.CLOCK -> { circle(12, 12, 9); line(12, 7, 12, 12); line(12, 12, 16, 14) }
+                    SettingsGlyph.HELP -> { circle(12, 12, 9); line(9, 9, 11, 7); line(11, 7, 15, 7)
+                        line(15, 7, 16, 10); line(16, 10, 12, 13); circle(12, 17, 1) }
+                    SettingsGlyph.LEGAL -> { line(12, 4, 12, 20); line(5, 7, 19, 7); line(7, 20, 17, 20)
+                        line(6, 8, 3, 14); line(6, 8, 9, 14); line(3, 14, 9, 14)
+                        line(18, 8, 15, 14); line(18, 8, 21, 14); line(15, 14, 21, 14) }
+                    SettingsGlyph.BUG -> { circle(12, 13, 6); line(8, 4, 10, 7); line(16, 4, 14, 7)
+                        line(3, 10, 6, 11); line(21, 10, 18, 11); line(3, 17, 6, 16); line(21, 17, 18, 16) }
+                    SettingsGlyph.CODE -> { line(8, 6, 3, 12); line(3, 12, 8, 18)
+                        line(16, 6, 21, 12); line(21, 12, 16, 18); line(14, 5, 10, 19) }
+                    SettingsGlyph.LICENSE -> { line(6, 3, 14, 3); line(14, 3, 18, 7); line(18, 7, 18, 21)
+                        line(18, 21, 6, 21); line(6, 21, 6, 3); line(9, 11, 15, 11); line(9, 15, 15, 15) }
+                }
+            }
+        }
+    }
+}
