@@ -26,7 +26,7 @@ class MockWorkflowsTest {
         compose.onNodeWithText("Check PNR status").assertDoesNotExist()
         compose.onNodeWithContentDescription("Add PNR").performClick()
         compose.onNodeWithText("Track a new journey").assertIsDisplayed()
-        compose.onNodeWithText("Train Track").assertDoesNotExist()
+        compose.onNodeWithText("Track Train").assertDoesNotExist()
         compose.onNodeWithText("PNR number").performTextReplacement("12")
         compose.onNodeWithText("Check PNR status").performScrollTo().performClick()
         compose.onNodeWithText("Enter all 10 digits.").assertIsDisplayed()
@@ -38,7 +38,7 @@ class MockWorkflowsTest {
         compose.onNodeWithContentDescription("Current status: RAC 2").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Booking status: RAC 2").assertIsDisplayed()
         compose.onNodeWithContentDescription("Booking status: CNF · B2 · 34").assertDoesNotExist()
-        compose.onNodeWithText("Train Track").assertDoesNotExist()
+        compose.onNodeWithText("Track Train").assertDoesNotExist()
 
         compose.onNodeWithText("←  Saved PNRs").performScrollTo().performClick()
         val savedRow = compose.onNodeWithText(sample)
@@ -81,7 +81,7 @@ class MockWorkflowsTest {
         compose.onNodeWithText(sample).assertDoesNotExist()
 
         compose.onNodeWithContentDescription("Bin").performClick()
-        compose.onNodeWithText("Train Track").assertDoesNotExist()
+        compose.onNodeWithText("Track Train").assertDoesNotExist()
         compose.onNodeWithContentDescription("Bin retention settings").performClick()
         compose.onNodeWithText("Change retention").assertIsDisplayed()
         compose.onNodeWithText("Never automatically delete").assertDoesNotExist()
@@ -163,12 +163,48 @@ class MockWorkflowsTest {
     }
 
     @Test
-    fun trackingAndSeatWorkflowsShowMockResults() {
-        compose.onNodeWithText("Train Track").performClick()
-        compose.onNodeWithText("Jatni").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("12841").performScrollTo().performClick()
-        compose.onNodeWithText("Santragachi").performScrollTo().assertIsDisplayed()
+    fun trackTrainSearchOpensTimelineMapAndMockTrackingModes() {
+        compose.onNodeWithText("Track Train").performClick()
+        compose.onNodeWithText("Train name or number").performTextReplacement("11020")
+        compose.onNodeWithText("Search").performScrollTo().performClick()
+        compose.onNodeWithText("Train 11020").assertIsDisplayed()
+        compose.onNodeWithText("2 intermediate stations ▾").performClick()
+        compose.onNodeWithText("Lingaraj Temple Road").assertIsDisplayed()
 
+        compose.onNodeWithText("Map").performClick()
+        compose.onNodeWithText("Route map").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Zoom in").performClick()
+        compose.onNodeWithText("Fit route").performClick()
+        compose.onNodeWithText("Timeline").performClick()
+        compose.onNodeWithText("NTES").performClick()
+        compose.onNodeWithText("GPS").performClick()
+        compose.onNodeWithText("Switch").performClick()
+        compose.onNodeWithText("More").performClick()
+        compose.onNodeWithText("Learn this route").performClick()
+        compose.onNodeWithText("Learning preview · no device data collected").assertIsDisplayed()
+        compose.onNodeWithText("Refresh").performClick()
+        compose.onNodeWithText("GPS · Sample report refreshed").assertIsDisplayed()
+        compose.onNodeWithText("←  Back").performClick()
+        compose.onNodeWithText("Recent searches").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun trackTrainStationSearchSwapsAndOpensMatchingService() {
+        compose.onNodeWithText("Track Train").performClick()
+        compose.onNodeWithText("From station").performTextReplacement("KUR")
+        compose.onNodeWithText("To station").performTextReplacement("BBS")
+        compose.onNodeWithContentDescription("Swap stations").performClick()
+        compose.onNodeWithText("From station").assertTextContains("BBS")
+        compose.onNodeWithText("Show Trains →").performClick()
+        compose.onNodeWithText("BBS → KUR").assertIsDisplayed()
+        compose.onNodeWithText("11020 · Konark Express").performClick()
+        compose.onNodeWithText("Train 11020").assertIsDisplayed()
+        compose.onNodeWithText("←  Back").performClick()
+        compose.onNodeWithText("BBS → KUR").assertIsDisplayed()
+    }
+
+    @Test
+    fun seatWorkflowShowsMockResults() {
         compose.onNodeWithText("Seat Availability").performClick()
         compose.onNodeWithText("Check availability").performScrollTo().performClick()
         compose.onNodeWithText("Sample fare").performScrollTo().assertIsDisplayed()
@@ -193,6 +229,6 @@ class MockWorkflowsTest {
         compose.onNodeWithText("Dark").performClick()
         compose.onNodeWithText("System").performClick()
         compose.onNodeWithText("Home").performClick()
-        compose.onNodeWithText("Train Track").assertIsDisplayed()
+        compose.onNodeWithText("Track Train").assertIsDisplayed()
     }
 }

@@ -1,5 +1,6 @@
 package com.re.railexpert
 
+import android.app.Activity
 import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -41,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
@@ -49,6 +51,7 @@ import com.re.railexpert.screen.pnr.BinRetentionCard
 import com.re.railexpert.screen.pnr.BinRetentionDialog
 import com.re.railexpert.screen.pnr.MockPnrStore
 import com.re.railexpert.screen.pnr.PnrScreen
+import com.re.railexpert.screen.track.TrackTrain
 import com.re.railexpert.ui.theme.RailExpertTheme
 
 class MainActivity : ComponentActivity() {
@@ -60,7 +63,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class Destination(val label: String) { HOME("Home"), OTHER("Other"), SETTINGS("Settings") }
-private enum class Feature(val label: String) { PNR("PNR"), TRACK("Train Track"), SEATS("Seat Availability") }
+private enum class Feature(val label: String) { PNR("PNR"), TRACK("Track Train"), SEATS("Seat Availability") }
 private enum class Tool { STATION, DISRUPTIONS }
 private enum class Appearance(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
 
@@ -74,6 +77,8 @@ private fun RailExpert(lifecycle: Lifecycle) {
     var destination by rememberSaveable { mutableStateOf(Destination.HOME) }
     var feature by rememberSaveable { mutableStateOf(Feature.PNR) }
     var tool by rememberSaveable { mutableStateOf<Tool?>(null) }
+    var trackSubscreen by rememberSaveable { mutableStateOf(false) }
+    var trackRun by rememberSaveable { mutableStateOf(false) }
     var showBin by rememberSaveable { mutableStateOf(false) }
     var addingPnr by rememberSaveable { mutableStateOf(false) }
     var openedPnr by rememberSaveable { mutableStateOf<String?>(null) }
@@ -92,6 +97,14 @@ private fun RailExpert(lifecycle: Lifecycle) {
     }
     val pageState = rememberSaveableStateHolder()
     val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val fullTrackScreen = destination == Destination.HOME && feature == Feature.TRACK && trackSubscreen
+    SideEffect {
+        val window = (context as? Activity)?.window
+        if (window != null) {
+            WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars =
+                !systemDark && !(fullTrackScreen && trackRun)
+        }
+    }
 
     BackHandler(destination != Destination.HOME) {
         if (destination == Destination.OTHER && tool != null) tool = null else destination = Destination.HOME
@@ -102,7 +115,7 @@ private fun RailExpert(lifecycle: Lifecycle) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
-                if (destination == Destination.HOME && !(feature == Feature.PNR && (showBin || addingPnr || openedPnr != null))) {
+                if (destination == Destination.HOME && !fullTrackScreen && !(feature == Feature.PNR && (showBin || addingPnr || openedPnr != null))) {
                     Surface(color = MaterialTheme.colorScheme.background) {
                         Row(
                             Modifier.statusBarsPadding().fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp)
@@ -130,7 +143,7 @@ private fun RailExpert(lifecycle: Lifecycle) {
                 }
             },
             bottomBar = {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+                if (!fullTrackScreen) NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
                     Destination.entries.forEach { item ->
                         NavigationBarItem(
                             selected = item == destination,
@@ -156,6 +169,16 @@ private fun RailExpert(lifecycle: Lifecycle) {
                 animationSpec = tween(180), label = "Screen"
             ) { screen ->
                 pageState.SaveableStateProvider(screen) {
+                    if (screen == Feature.TRACK.name) {
+                        TrackTrain(
+                            onSubscreen = { open, run ->
+                                trackSubscreen = open
+                                trackRun = run
+                            },
+                            openSettings = { destination = Destination.SETTINGS; fromBin = false }
+                        )
+                        return@SaveableStateProvider
+                    }
                     val scroll = rememberScrollState()
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                         Column(
@@ -180,7 +203,6 @@ private fun RailExpert(lifecycle: Lifecycle) {
                                         destination = Destination.SETTINGS
                                     }
                                 )
-                                Feature.TRACK.name -> TrackingScreen()
                                 Feature.SEATS.name -> SeatsScreen()
                                 Tool.STATION.name -> StationScreen { tool = null }
                                 Tool.DISRUPTIONS.name -> DisruptionsScreen { tool = null }
@@ -325,45 +347,6 @@ internal fun InfoRow(title: String, detail: String, end: String? = null) {
             Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (end != null) Tag(end)
-    }
-}
-
-private data class DemoTrain(val number: String, val name: String, val stops: List<String>)
-private val trains = listOf(
-    DemoTrain("11020", "Konark Express", listOf("Bhubaneswar", "Jatni", "Khurda Road", "Balugaon")),
-    DemoTrain("12841", "Coromandel Express", listOf("Shalimar", "Santragachi", "Kharagpur", "Balasore")),
-    DemoTrain("12002", "Shatabdi Express", listOf("New Delhi", "Tilak Bridge", "Agra Cantt", "Gwalior"))
-)
-
-@Composable
-private fun TrackingScreen() {
-    var query by rememberSaveable { mutableStateOf("") }
-    var selected by rememberSaveable { mutableStateOf(trains.first().number) }
-    var showIntermediate by rememberSaveable { mutableStateOf(true) }
-    val train = trains.first { it.number == selected }
-    val matches = trains.filter { it.name.contains(query.trim(), true) || it.number.contains(query.trim()) }
-    Hero("Running status", "Follow your train", "See the route, reported position and upcoming stops.")
-    Panel {
-        RailField("Train name or number", query, { query = it }, "e.g. Konark Express")
-        if (matches.isEmpty()) Section("No matching sample trains", "Try 11020, 12841 or 12002.")
-        ChoiceRow(matches.map { it.number }, selected) { selected = it }
-    }
-    Panel {
-        InfoRow(train.name, train.number + " · NTES preview", "12 min late")
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Intermediate stations", Modifier.weight(1f))
-            Switch(showIntermediate, { showIntermediate = it })
-        }
-        train.stops.forEachIndexed { index, stop ->
-            if (index != 1 || showIntermediate) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.size(12.dp).clip(CircleShape).background(
-                        if (index == 2) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                    ))
-                    InfoRow(stop, listOf("Departed · 08:20", "Intermediate station · 08:38", "Last reported · 08:47", "Next stop · 09:24")[index])
-                }
-            }
-        }
     }
 }
 

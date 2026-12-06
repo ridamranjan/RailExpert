@@ -5,13 +5,13 @@ RailExpert is a Kotlin and Jetpack Compose Android app for railway enquiries. Th
 | Destination | What to try |
 | --- | --- |
 | Home → PNR | See saved journey cards first. Tap the plus in the compact header to open Add PNR, enter ten digits or try a sample. If the clipboard contains a ten-digit number, the empty field types it in without submitting. A successful check saves the journey and opens details. Copy the full PNR, refresh it, or delete it. Open the Bin from the red icon in the center of the PNR header. Recover or permanently delete binned records, or use the gear to jump to retention in Settings. |
-| Home → Train Track | Search for a sample train and toggle intermediate stations in the NTES-style timeline. |
+| Home → Track Train | Search by station pair or train, reuse recent searches, and open the timeline or schematic route map. Switch between simulated NTES, GPS, and Cell Tower modes. |
 | Home → Seat Availability | Choose a route, boarding date, class, and quota to show sample availability and fare. |
 | Other → Station Master | Search sample stations and switch between the live board and amenities. |
 | Other → Train disruptions | Filter sample cancellations, diversions, and reschedules by category or train. |
 | Settings | Switch between system, light, and dark appearance. The choice persists on the device. Set PNR Bin retention to a preset, enter a custom duration using years through seconds, or turn off automatic deletion. |
 
-The three feature tabs appear only on Home and are hidden on Add PNR, PNR Details, and Bin. Mock enquiries run locally. PNR saves persist on the device and are excluded from Android backup and transfer. Reopening a saved PNR retains its last check and passenger status. Use sample numbers for this prototype. Passenger and train details are synthetic, and the app makes no network requests.
+The three feature tabs appear on Home and are hidden in PNR subpages and Track Train results. Mock enquiries run locally. PNR saves persist on the device and are excluded from Android backup and transfer. Reopening a saved PNR retains its last check and passenger status. Use sample numbers for this prototype. Passenger and train details are synthetic, and the app makes no network requests. Track Train uses a small sample directory, a local route schematic, and simulated status reports. GPS, Cell Tower, and route learning are UI previews.
 
 ## Build and verify
 
