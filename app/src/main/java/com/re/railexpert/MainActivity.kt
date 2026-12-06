@@ -52,6 +52,7 @@ import com.re.railexpert.screen.pnr.BinRetentionDialog
 import com.re.railexpert.screen.pnr.MockPnrStore
 import com.re.railexpert.screen.pnr.PnrScreen
 import com.re.railexpert.screen.track.TrackTrain
+import com.re.railexpert.screen.searchtrain.SearchTrain
 import com.re.railexpert.ui.theme.RailExpertTheme
 
 class MainActivity : ComponentActivity() {
@@ -63,7 +64,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class Destination(val label: String) { HOME("Home"), OTHER("Other"), SETTINGS("Settings") }
-private enum class Feature(val label: String) { PNR("PNR"), TRACK("Track Train"), SEATS("Seat Availability") }
+private enum class Feature(val label: String) { PNR("PNR"), TRACK("Track Train"), SEATS("Search Train") }
 private enum class Tool { STATION, DISRUPTIONS }
 private enum class Appearance(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
 
@@ -78,6 +79,7 @@ private fun RailExpert(lifecycle: Lifecycle) {
     var feature by rememberSaveable { mutableStateOf(Feature.PNR) }
     var tool by rememberSaveable { mutableStateOf<Tool?>(null) }
     var trackSubscreen by rememberSaveable { mutableStateOf(false) }
+    var seatResults by rememberSaveable { mutableStateOf(false) }
     var trackRun by rememberSaveable { mutableStateOf(false) }
     var showBin by rememberSaveable { mutableStateOf(false) }
     var addingPnr by rememberSaveable { mutableStateOf(false) }
@@ -98,6 +100,7 @@ private fun RailExpert(lifecycle: Lifecycle) {
     val pageState = rememberSaveableStateHolder()
     val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
     val fullTrackScreen = destination == Destination.HOME && feature == Feature.TRACK && trackSubscreen
+    val fullSearchScreen = destination == Destination.HOME && feature == Feature.SEATS && seatResults
     SideEffect {
         val window = (context as? Activity)?.window
         if (window != null) {
@@ -115,7 +118,7 @@ private fun RailExpert(lifecycle: Lifecycle) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
-                if (destination == Destination.HOME && !fullTrackScreen && !(feature == Feature.PNR && (showBin || addingPnr || openedPnr != null))) {
+                if (destination == Destination.HOME && !fullTrackScreen && !fullSearchScreen && !(feature == Feature.PNR && (showBin || addingPnr || openedPnr != null))) {
                     Surface(color = MaterialTheme.colorScheme.background) {
                         Row(
                             Modifier.statusBarsPadding().fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp)
@@ -143,7 +146,7 @@ private fun RailExpert(lifecycle: Lifecycle) {
                 }
             },
             bottomBar = {
-                if (!fullTrackScreen) NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+                if (!fullTrackScreen && !fullSearchScreen) NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
                     Destination.entries.forEach { item ->
                         NavigationBarItem(
                             selected = item == destination,
@@ -178,6 +181,10 @@ private fun RailExpert(lifecycle: Lifecycle) {
                         )
                         return@SaveableStateProvider
                     }
+                    if (screen == Feature.SEATS.name) {
+                        SearchTrain { seatResults = it }
+                        return@SaveableStateProvider
+                    }
                     val scroll = rememberScrollState()
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                         Column(
@@ -202,7 +209,6 @@ private fun RailExpert(lifecycle: Lifecycle) {
                                         destination = Destination.SETTINGS
                                     }
                                 )
-                                Feature.SEATS.name -> SeatsScreen()
                                 Tool.STATION.name -> StationScreen { tool = null }
                                 Tool.DISRUPTIONS.name -> DisruptionsScreen { tool = null }
                                 "other" -> OtherScreen { tool = it }
@@ -354,51 +360,6 @@ private fun ChoiceRow(values: List<String>, selected: String, onSelect: (String)
     Row(Modifier.horizontalScroll(rememberScrollState()).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         values.forEach { value ->
             FilterChip(selected = selected == value, onClick = { onSelect(value) }, label = { Text(value) })
-        }
-    }
-}
-
-private val seatStations = listOf("Bhubaneswar", "Kharagpur", "Mumbai CSMT")
-private val seatClasses = listOf("SL", "3A", "2A", "1A")
-private val seatQuotas = listOf("General", "Tatkal", "Ladies", "Senior")
-private val seatDates = listOf("Today", "Tomorrow", "In 2 days")
-
-@Composable
-private fun SeatsScreen() {
-    var from by rememberSaveable { mutableStateOf(seatStations[0]) }
-    var to by rememberSaveable { mutableStateOf(seatStations[2]) }
-    var cabin by rememberSaveable { mutableStateOf("3A") }
-    var quota by rememberSaveable { mutableStateOf("General") }
-    var date by rememberSaveable { mutableStateOf("Today") }
-    var lookedUp by rememberSaveable { mutableStateOf(false) }
-    var error by rememberSaveable { mutableStateOf(false) }
-    Hero("Journey planning", "Find a seat", "Compare sample fares and availability for your journey.")
-    Panel {
-        Text("From", fontWeight = FontWeight.SemiBold)
-        ChoiceRow(seatStations, from) { from = it; lookedUp = false; error = false }
-        Text("To", fontWeight = FontWeight.SemiBold)
-        ChoiceRow(seatStations, to) { to = it; lookedUp = false; error = false }
-        HorizontalDivider()
-        Text("Boarding date", fontWeight = FontWeight.SemiBold)
-        ChoiceRow(seatDates, date) { date = it; lookedUp = false }
-        Text("Class", fontWeight = FontWeight.SemiBold)
-        ChoiceRow(seatClasses, cabin) { cabin = it; lookedUp = false }
-        Text("Quota", fontWeight = FontWeight.SemiBold)
-        ChoiceRow(seatQuotas, quota) { quota = it; lookedUp = false }
-        if (error) Text("Choose two different stations.", color = MaterialTheme.colorScheme.error)
-        Action("Check availability") { error = from == to; lookedUp = !error }
-    }
-    val resultPosition = remember { BringIntoViewRequester() }
-    AnimatedVisibility(lookedUp, modifier = Modifier.bringIntoViewRequester(resultPosition)) {
-        LaunchedEffect(Unit) {
-            withFrameNanos { }
-            resultPosition.bringIntoView()
-        }
-        Panel {
-            val fare = listOf(615, 1580, 2290, 3630)[seatClasses.indexOf(cabin)]
-            val availability = listOf("Available 18", "RAC 5", "Waitlist 12")[(seatDates.indexOf(date) + seatQuotas.indexOf(quota)) % 3]
-            InfoRow("Sample service", "$from to $to", availability)
-            InfoRow("Sample fare", "$cabin · $quota · $date", "₹$fare")
         }
     }
 }

@@ -1,6 +1,7 @@
 package com.re.railexpert
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -255,10 +256,46 @@ class MockWorkflowsTest {
     }
 
     @Test
-    fun seatWorkflowShowsMockResults() {
-        compose.onNodeWithText("Seat Availability").performClick()
-        compose.onNodeWithText("Check availability").performScrollTo().performClick()
-        compose.onNodeWithText("Sample fare").performScrollTo().assertIsDisplayed()
+    fun searchTrainByStationsShowsDatesClassFaresAndRefresh() {
+        compose.onNodeWithText("Search Train").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodes(hasText("From station")).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("From station").performScrollTo().performTextReplacement("BBS")
+        compose.onNodeWithText("To station").performScrollTo().performTextReplacement("CSMT")
+        compose.onNodeWithText("Search by stations").performScrollTo().performClick()
+        compose.onNodeWithText("BBS → CSMT").assertIsDisplayed()
+        compose.onNodeWithText("Konark Express").assertIsDisplayed()
+        compose.onNodeWithText("SL · GN").assertIsDisplayed()
+        compose.onNodeWithText("₹615").assertIsDisplayed()
+        val secondDate = compose.onAllNodes(hasContentDescription("Journey date", substring = true))[1]
+        secondDate.performClick().assertIsSelected()
+        compose.onNodeWithContentDescription("Refresh availability").performClick()
+        org.junit.Assert.assertTrue(
+            compose.onAllNodes(hasText("Sample checked", substring = true)).fetchSemanticsNodes().isNotEmpty()
+        )
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("From station").performScrollTo().assertTextContains("Bhubaneswar (BBS)")
+    }
+
+    @Test
+    fun searchTrainByNumberUsesRouteStopsAndSelectedQuota() {
+        compose.onNodeWithText("Search Train").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodes(hasText("Train name or number")).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Quota").performScrollTo().performClick()
+        compose.onNodeWithText("TQ · Tatkal").performClick()
+        compose.onNodeWithText("Train name or number").performScrollTo().performTextReplacement("12002")
+        compose.onNodeWithContentDescription("Boarding station").performScrollTo().performClick()
+        compose.onNodeWithText("New Delhi (NDLS)").performClick()
+        compose.onNodeWithContentDescription("Destination station").performScrollTo().performClick()
+        compose.onNodeWithText("Agra Cantt (AGC)").performClick()
+        compose.onNode(hasText("Search by train") and hasClickAction()).performScrollTo().performClick()
+        compose.onNodeWithText("NDLS → AGC").assertIsDisplayed()
+        compose.onNodeWithText("Shatabdi Express").assertIsDisplayed()
+        compose.onNodeWithText("CC · TQ").assertIsDisplayed()
+        compose.onNodeWithText("₹1030").assertIsDisplayed()
     }
 
     @Test
@@ -276,7 +313,7 @@ class MockWorkflowsTest {
         compose.onNodeWithText("Service cancelled for the full journey.").assertDoesNotExist()
 
         compose.onNodeWithText("Settings").performClick()
-        compose.onNodeWithText("Seat Availability").assertDoesNotExist()
+        compose.onNodeWithText("Search Train").assertDoesNotExist()
         compose.onNodeWithText("Dark").performClick()
         compose.onNodeWithText("System").performClick()
         compose.onNodeWithText("Home").performClick()
