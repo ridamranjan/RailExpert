@@ -21,6 +21,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
+import com.re.railexpert.BackBubble
+
 @Composable
 private fun PnrHeader(onAdd: () -> Unit, onBin: () -> Unit) {
     val colors = MaterialTheme.colorScheme
@@ -44,9 +46,9 @@ private fun PnrHeader(onAdd: () -> Unit, onBin: () -> Unit) {
                 onClick = onBin,
                 modifier = Modifier.size(48.dp).semantics { contentDescription = "Bin" },
                 shape = CircleShape,
-                colors = IconButtonDefaults.outlinedIconButtonColors(containerColor = colors.errorContainer),
-                border = BorderStroke(1.dp, colors.error.copy(alpha = .42f))
-            ) { PnrActionGlyph(PnrAction.BIN, colors.onErrorContainer) }
+                colors = IconButtonDefaults.outlinedIconButtonColors(containerColor = colors.surface),
+                border = BorderStroke(1.dp, colors.outlineVariant)
+            ) { PnrActionGlyph(PnrAction.BIN, colors.error) }
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                 Button(
                     onClick = onAdd,
@@ -75,10 +77,12 @@ internal fun SavedPnrScreen(
     onClearBin: () -> Unit
 ) {
     if (location == PnrLocation.BIN) {
-        TextButton({ onNavigate(PnrLocation.ACTIVE) }) { Text("←  Saved PNRs") }
         val colors = MaterialTheme.colorScheme
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Bin", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            BackBubble("Saved PNRs") { onNavigate(PnrLocation.ACTIVE) }
+            Spacer(Modifier.weight(1f))
+            Text("Bin", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 8.dp))
             if (saved.isNotEmpty()) {
                 OutlinedIconButton(
                     onClick = onClearBin,
@@ -98,7 +102,7 @@ internal fun SavedPnrScreen(
             Row(Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Bin retention", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                PnrPill(retention.days?.let { "$it days" } ?: "Never")
+                PnrPill(retention.shortLabel)
                 FilledTonalIconButton(
                     onClick = openRetention,
                     modifier = Modifier.semantics { contentDescription = "Bin retention settings" },

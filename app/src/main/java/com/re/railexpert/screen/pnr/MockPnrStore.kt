@@ -6,7 +6,6 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import java.util.concurrent.TimeUnit
 
 internal enum class PnrLocation { ACTIVE, BIN }
 internal enum class JourneyPhase(val title: String) {
@@ -96,9 +95,16 @@ internal class MockPnrStore(context: Context, private val now: () -> Long = Syst
         edit.apply()
     }
 
+    fun nextBinCheck(retention: BinRetention): Long {
+        val duration = retention.durationMillis ?: return 60_000L
+        val oldest = all().filter { it.location == PnrLocation.BIN }.minOfOrNull { it.binnedAt }
+            ?: return 60_000L
+        return (oldest + duration - now()).coerceIn(1L, 60_000L)
+    }
+
     fun expireBin(retention: BinRetention): Boolean {
-        val days = retention.days ?: return false
-        val cutoff = now() - TimeUnit.DAYS.toMillis(days.toLong())
+        val duration = retention.durationMillis ?: return false
+        val cutoff = now() - duration
         val expired = all().filter { it.location == PnrLocation.BIN && it.binnedAt <= cutoff }
         if (expired.isEmpty()) return false
         val edit = preferences.edit()

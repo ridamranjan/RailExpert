@@ -1,5 +1,7 @@
 package com.re.railexpert.screen.pnr
 
+import android.animation.ValueAnimator
+import android.content.ClipboardManager
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -7,7 +9,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -16,6 +22,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.re.railexpert.Action
+
+import com.re.railexpert.BackBubble
 
 @Composable
 internal fun AddPnrScreen(
@@ -27,7 +35,37 @@ internal fun AddPnrScreen(
     onSample: () -> Unit,
     onBack: () -> Unit
 ) {
-    TextButton(onBack) { Text("←  Add PNR") }
+    val context = LocalContext.current
+    val focused = LocalWindowInfo.current.isWindowFocused
+    val updateEntry by rememberUpdatedState(onEntry)
+    var clipboardChecked by rememberSaveable { mutableStateOf(false) }
+    var clipboardPnr by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(focused) {
+        if (focused && !clipboardChecked && entered.isEmpty()) {
+            val text = context.getSystemService(ClipboardManager::class.java).primaryClip
+                ?.takeIf { it.itemCount == 1 }?.getItemAt(0)?.text?.toString()?.trim()
+            if (text?.length == 10 && text.all { it in '0'..'9' }) {
+                clipboardChecked = true
+                clipboardPnr = text
+            }
+        }
+    }
+    LaunchedEffect(clipboardPnr) {
+        val number = clipboardPnr ?: return@LaunchedEffect
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            updateEntry(number)
+        } else {
+            for (length in 1..number.length) {
+                delay(45)
+                if (clipboardPnr != number) return@LaunchedEffect
+                updateEntry(number.take(length))
+            }
+        }
+        clipboardPnr = null
+    }
+
+    BackBubble("Add PNR", onBack)
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(13.dp)) {
@@ -51,7 +89,11 @@ internal fun AddPnrScreen(
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedTextField(
                 value = entered,
-                onValueChange = onEntry,
+                onValueChange = { value ->
+                    clipboardChecked = true
+                    clipboardPnr = null
+                    onEntry(value)
+                },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("PNR number") },
                 placeholder = { Text("Enter 10 digits") },

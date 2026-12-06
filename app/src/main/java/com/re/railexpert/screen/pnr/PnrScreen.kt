@@ -23,6 +23,7 @@ internal fun PnrScreen(
     setOpenPnr: (String?) -> Unit,
     retention: BinRetention,
     binRevision: Int,
+    binChanged: () -> Unit,
     openRetention: () -> Unit
 ) {
     val context = LocalContext.current
@@ -73,6 +74,7 @@ internal fun PnrScreen(
         when (action) {
             PnrAction.RECOVER -> {
                 store.recover(reservation.pnr)
+                binChanged()
                 setShowBin(false)
             }
             PnrAction.DELETE -> pendingDelete = reservation.pnr
@@ -130,6 +132,7 @@ internal fun PnrScreen(
             confirmButton = {
                 TextButton({
                     if (permanent) store.purge(target?.pnr) else if (target != null) store.moveToBin(target.pnr)
+                    binChanged()
                     if (openPnr == target?.pnr) setOpenPnr(null)
                     saved = store.all()
                     dismiss()

@@ -9,27 +9,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.re.railexpert.InfoRow
 
-
-internal enum class BinRetention(val days: Int?, val label: String) {
-    DAYS_7(7, "7 days"),
-    DAYS_15(15, "15 days"),
-    DAYS_30(30, "30 days (Default)"),
-    DAYS_60(60, "60 days"),
-    DAYS_90(90, "90 days"),
-    NEVER(null, "Never automatically delete");
-
-    fun isShorterThan(current: BinRetention): Boolean =
-        (days ?: Int.MAX_VALUE) < (current.days ?: Int.MAX_VALUE)
-}
 
 @Composable
 internal fun BinRetentionCard(current: BinRetention, highlighted: Boolean, open: () -> Unit) {
@@ -58,8 +48,13 @@ internal fun BinRetentionCard(current: BinRetention, highlighted: Boolean, open:
 
 @Composable
 internal fun BinRetentionDialog(current: BinRetention, close: () -> Unit, apply: (BinRetention) -> Unit) {
-    var selected by rememberSaveable(current) { mutableStateOf(current) }
-    var confirming by rememberSaveable(current) { mutableStateOf(false) }
+    var preset by rememberSaveable(current) { mutableStateOf(current.preset) }
+    var fields by rememberSaveable(current) { mutableStateOf(ArrayList(current.parts.map(Int::toString))) }
+    val values = fields.map { it.toIntOrNull() ?: 0 }
+    val valid = preset != RetentionPreset.CUSTOM || (values.any { it > 0 } &&
+        DurationUnit.entries.all { values[it.ordinal] in 0..it.max })
+    val selected = BinRetention(preset, if (valid && preset == RetentionPreset.CUSTOM) values else current.parts)
+    var confirming by remember(current) { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = close,
         title = { Text(if (confirming) "Shorten Bin retention?" else "Bin retention") },
@@ -68,24 +63,53 @@ internal fun BinRetentionDialog(current: BinRetention, close: () -> Unit, apply:
                 Text("Changing retention to ${selected.label.lowercase()} can permanently delete journeys already in the Bin.")
             } else {
                 Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
-                    BinRetention.entries.forEach { item ->
+                    RetentionPreset.entries.forEach { item ->
                         Row(
                             Modifier.fillMaxWidth().selectable(
-                                selected = selected == item, role = Role.RadioButton, onClick = { selected = item }
+                                selected = preset == item, role = Role.RadioButton, onClick = { preset = item }
                             ).heightIn(min = 48.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            RadioButton(selected = selected == item, onClick = null)
+                            RadioButton(selected = preset == item, onClick = null)
                             Text(item.label)
                         }
+                    }
+                    if (preset == RetentionPreset.CUSTOM) {
+                        Text("Custom duration", style = MaterialTheme.typography.titleSmall)
+                        DurationUnit.entries.chunked(2).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                row.forEach { unit ->
+                                    OutlinedTextField(
+                                        value = fields[unit.ordinal],
+                                        onValueChange = { input ->
+                                            val digits = input.filter { it in '0'..'9' }.take(2)
+                                            fields = ArrayList(fields).apply { this[unit.ordinal] = digits }
+                                        },
+                                        label = { Text(unit.label) },
+                                        modifier = Modifier.weight(1f),
+                                        singleLine = true,
+                                        isError = values[unit.ordinal] > unit.max,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                                    )
+                                }
+                            }
+                        }
+                        Text("Years count as 365 days and months as 30 days.", style = MaterialTheme.typography.bodySmall)
+                        if (!valid) Text("Enter a positive duration within the field limits.",
+                            color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(enabled = selected != current, onClick = {
-                if (!confirming && selected.isShorterThan(current)) confirming = true else apply(selected)
+            TextButton(enabled = valid && selected != current, onClick = {
+                if (!confirming && selected.isShorterThan(current)) {
+                    confirming = true
+                } else {
+                    confirming = false
+                    apply(selected)
+                }
             }) { Text(if (confirming) "Confirm change" else "Save") }
         },
         dismissButton = {

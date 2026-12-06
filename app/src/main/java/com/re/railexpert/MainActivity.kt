@@ -79,17 +79,14 @@ private fun RailExpert(lifecycle: Lifecycle) {
     var openedPnr by rememberSaveable { mutableStateOf<String?>(null) }
     var showRetention by rememberSaveable { mutableStateOf(false) }
     var fromBin by rememberSaveable { mutableStateOf(false) }
-    var retention by remember {
-        mutableStateOf(BinRetention.entries.find { it.name == preferences.getString("binRetention", null) }
-            ?: BinRetention.DAYS_30)
-    }
+    var retention by remember { mutableStateOf(BinRetention.load(preferences)) }
     val pnrStore = remember(context) { MockPnrStore(context) }
     var binRevision by remember { mutableIntStateOf(0) }
-    LaunchedEffect(lifecycle, pnrStore, retention) {
+    LaunchedEffect(lifecycle, pnrStore, retention, binRevision) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 if (pnrStore.expireBin(retention)) binRevision++
-                delay(60_000)
+                delay(pnrStore.nextBinCheck(retention))
             }
         }
     }
@@ -177,6 +174,7 @@ private fun RailExpert(lifecycle: Lifecycle) {
                                     setOpenPnr = { openedPnr = it },
                                     retention = retention,
                                     binRevision = binRevision,
+                                    binChanged = { binRevision++ },
                                     openRetention = {
                                         fromBin = true
                                         destination = Destination.SETTINGS
@@ -202,7 +200,7 @@ private fun RailExpert(lifecycle: Lifecycle) {
                 showRetention = false
             }
             BinRetentionDialog(retention, ::closeRetention) { selected ->
-                preferences.edit().putString("binRetention", selected.name).apply()
+                selected.save(preferences)
                 retention = selected
                 if (pnrStore.expireBin(selected)) binRevision++
                 closeRetention()
@@ -297,6 +295,11 @@ internal fun RailField(
         isError = error != null, supportingText = error?.let { message -> { Text(message) } },
         keyboardOptions = KeyboardOptions(keyboardType = keyboard), shape = RoundedCornerShape(15.dp)
     )
+}
+
+@Composable
+internal fun BackBubble(label: String, onBack: () -> Unit) {
+    FilledTonalButton(onBack, shape = CircleShape) { Text("←  $label") }
 }
 
 @Composable
@@ -447,7 +450,7 @@ private fun StationScreen(back: () -> Unit) {
     var tab by rememberSaveable { mutableStateOf("Live board") }
     val stations = mapOf("BBS" to "Bhubaneswar", "NDLS" to "New Delhi", "KGP" to "Kharagpur")
     val matches = stations.filter { (code, name) -> code.contains(query.trim(), true) || name.contains(query.trim(), true) }
-    TextButton(back) { Text("←  Other") }
+    BackBubble("Other", back)
     Hero("Station tools", "Station Master", "Find arrivals, departures and facilities.")
     Panel {
         RailField("Station name or code", query, { query = it }, "e.g. BBS or New Delhi")
@@ -481,7 +484,7 @@ private fun DisruptionsScreen(back: () -> Unit) {
     var filter by rememberSaveable { mutableStateOf("All") }
     var query by rememberSaveable { mutableStateOf("") }
     val matches = disruptions.filter { (filter == "All" || it.kind == filter) && it.train.contains(query.trim(), true) }
-    TextButton(back) { Text("←  Other") }
+    BackBubble("Other", back)
     Hero("Service updates", "Train disruptions", "Check cancellations, diversions and reschedules.")
     Panel {
         RailField("Filter by train", query, { query = it }, "Train name or number")

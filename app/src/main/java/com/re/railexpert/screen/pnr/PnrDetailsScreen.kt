@@ -20,6 +20,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.time.ZonedDateTime
 
+import com.re.railexpert.BackBubble
+
 @Composable
 internal fun PnrDetailsScreen(
     reservation: MockReservation,
@@ -28,7 +30,7 @@ internal fun PnrDetailsScreen(
 ) {
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
-    TextButton(onBack) { Text("←  Saved PNRs") }
+    BackBubble("Saved PNRs", onBack)
     PnrAccentCard(colors.primaryContainer, colors.onPrimaryContainer) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically,
@@ -141,20 +143,27 @@ private fun StatusLegend(label: String, color: Color) {
 private fun PassengerRow(index: Int, booking: String?, current: String) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val stacked = maxWidth < 250.dp || LocalDensity.current.fontScale >= 1.3f
-        if (stacked) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                PnrPill("P$index")
-                if (booking != null) PassengerBadge(booking, false)
-                PassengerBadge(current, true)
-            }
-        } else {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PnrPill("P$index")
-                if (booking != null) {
-                    PassengerBadge(booking, false, Modifier.weight(1f))
-                    Text("/")
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = if (stacked) Alignment.Top else Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            PnrPill("P$index")
+            if (stacked) {
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (booking != null) PassengerBadge(booking, false)
+                    PassengerBadge(current, true)
                 }
-                PassengerBadge(current, true, if (booking == null) Modifier else Modifier.weight(1f))
+            } else {
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.End)) {
+                    if (booking != null) {
+                        PassengerBadge(booking, false, Modifier.weight(1f, fill = false))
+                        Text("/")
+                    }
+                    PassengerBadge(current, true, Modifier.weight(1f, fill = false))
+                }
             }
         }
     }

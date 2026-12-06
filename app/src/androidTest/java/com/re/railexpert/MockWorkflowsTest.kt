@@ -1,6 +1,7 @@
 package com.re.railexpert
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasAnyAncestor
@@ -10,7 +11,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import org.junit.Rule
 import org.junit.Test
 
@@ -26,9 +27,10 @@ class MockWorkflowsTest {
         compose.onNodeWithContentDescription("Add PNR").performClick()
         compose.onNodeWithText("Track a new journey").assertIsDisplayed()
         compose.onNodeWithText("Train Track").assertDoesNotExist()
+        compose.onNodeWithText("PNR number").performTextReplacement("12")
         compose.onNodeWithText("Check PNR status").performScrollTo().performClick()
         compose.onNodeWithText("Enter all 10 digits.").assertIsDisplayed()
-        compose.onNodeWithText("PNR number").performTextInput(sample)
+        compose.onNodeWithText("PNR number").performTextReplacement(sample)
         compose.onNodeWithText("Check PNR status").performScrollTo().performClick()
         compose.onNodeWithContentDescription("Departure: Bhubaneswar").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Destination: Mumbai CSMT").assertIsDisplayed()
@@ -53,7 +55,7 @@ class MockWorkflowsTest {
         compose.onNodeWithText("Last successful PNR check · Refreshed once").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("←  Saved PNRs").performScrollTo().performClick()
         compose.onNodeWithContentDescription("Add PNR").performClick()
-        compose.onNodeWithText("PNR number").performTextInput(sample)
+        compose.onNodeWithText("PNR number").performTextReplacement(sample)
         compose.onNodeWithText("Check PNR status").performScrollTo().performClick()
         compose.onNodeWithText("Last successful PNR check · Refreshed once").performScrollTo().assertIsDisplayed()
     }
@@ -65,7 +67,7 @@ class MockWorkflowsTest {
         compose.onNodeWithText("PNR Check").assertIsDisplayed()
         compose.onNodeWithText("Archive").assertDoesNotExist()
         compose.onNodeWithContentDescription("Add PNR").performClick()
-        compose.onNodeWithText("PNR number").performTextInput(sample)
+        compose.onNodeWithText("PNR number").performTextReplacement(sample)
         compose.onNodeWithText("Check PNR status").performScrollTo().performClick()
         compose.onNodeWithText(sample).assertIsDisplayed()
         compose.onNodeWithContentDescription("Copy PNR").performClick()
@@ -111,6 +113,53 @@ class MockWorkflowsTest {
         compose.onNodeWithText("Shorten Bin retention?").assertIsDisplayed()
         compose.onNodeWithText("Confirm change").performClick()
         compose.onNodeWithText("30 days (Default)").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun customBinRetentionStartsAtThreeHoursAndPersists() {
+        compose.runOnIdle {
+            compose.activity.getSharedPreferences("railexpert", 0).edit()
+                .putString("binRetention", "DAYS_30").remove("binRetentionParts").commit()
+        }
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("Settings").performClick()
+        compose.onNodeWithText("Change retention").performScrollTo().performClick()
+        compose.onNodeWithText("Custom").performScrollTo().performClick()
+        listOf("Years", "Months", "Days", "Minutes", "Seconds").forEach { unit ->
+            compose.onNodeWithText(unit).performScrollTo().assertTextContains("0")
+        }
+        compose.onNodeWithText("Hours").performScrollTo().assertTextContains("3")
+        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithText("Confirm change").performClick()
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("Custom · 3h").performScrollTo().assertIsDisplayed()
+
+        compose.onNodeWithText("Change retention").performScrollTo().performClick()
+        compose.onNodeWithText("30 days (Default)").performScrollTo().performClick()
+        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithText("30 days (Default)").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun addPnrFillsTenDigitClipboardWithoutSubmitting() {
+        val sample = "0123456789"
+        val clipboard = compose.activity.getSystemService(android.content.ClipboardManager::class.java)
+        val previous = compose.runOnIdle { clipboard.primaryClip }
+        try {
+            compose.runOnIdle { clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Test PNR", sample)) }
+            compose.onNodeWithContentDescription("Add PNR").performClick()
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose.onAllNodes(hasText("10/10")).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText("PNR number").assertTextContains(sample)
+            compose.onNodeWithText("Track a new journey").assertIsDisplayed()
+            compose.onNodeWithText("Check PNR status").assertIsDisplayed()
+            compose.onNodeWithText("Last update").assertDoesNotExist()
+        } finally {
+            compose.runOnIdle {
+                if (previous != null) clipboard.setPrimaryClip(previous) else clipboard.clearPrimaryClip()
+            }
+        }
     }
 
     @Test
