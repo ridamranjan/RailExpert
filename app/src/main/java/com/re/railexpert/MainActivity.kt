@@ -174,8 +174,7 @@ private fun RailExpert(lifecycle: Lifecycle) {
                             onSubscreen = { open, run ->
                                 trackSubscreen = open
                                 trackRun = run
-                            },
-                            openSettings = { destination = Destination.SETTINGS; fromBin = false }
+                            }
                         )
                         return@SaveableStateProvider
                     }

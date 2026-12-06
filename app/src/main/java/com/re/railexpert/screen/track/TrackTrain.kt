@@ -27,23 +27,51 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.re.railexpert.BackBubble
+import com.re.railexpert.data.station.StationCatalog
+import com.re.railexpert.data.station.StationEntry
+import com.re.railexpert.data.train.TrainCatalog
+import com.re.railexpert.data.train.TrainEntry
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private enum class TrackInput { FROM, TO, TRAIN }
 
+private val starterSearches = listOf("BBS/KUR", "11020", "NDLS/AGC", "12841")
+private data class TrackCatalogs(val stations: StationCatalog, val trains: TrainCatalog)
+
 @Composable
-internal fun TrackTrain(
-    onSubscreen: (Boolean, Boolean) -> Unit,
-    openSettings: () -> Unit
-) {
+internal fun TrackTrain(onSubscreen: (Boolean, Boolean) -> Unit) {
+    val assets = LocalContext.current.assets
+    val loaded by produceState<Result<TrackCatalogs>?>(null, assets) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { TrackCatalogs(StationCatalog(assets), TrainCatalog(assets)) }
+        }
+    }
+    val catalogs = loaded?.getOrNull()
+    if (catalogs == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            if (loaded == null) CircularProgressIndicator()
+            else Text("Could not load the offline railway directory.")
+        }
+        return
+    }
+    TrackDirectoryScreen(catalogs, onSubscreen)
+}
+
+@Composable
+private fun TrackDirectoryScreen(catalogs: TrackCatalogs, onSubscreen: (Boolean, Boolean) -> Unit) {
     val context = LocalContext.current
     val preferences = remember(context) { context.getSharedPreferences("track_train", Context.MODE_PRIVATE) }
-    var history by remember { mutableStateOf(preferences.getString("recent", "").orEmpty().split('|').filter(String::isNotEmpty)) }
+    var history by remember {
+        mutableStateOf(preferences.getString("recent", null)?.split('|')?.filter(String::isNotEmpty) ?: starterSearches)
+    }
     var trainNumber by rememberSaveable { mutableStateOf<String?>(null) }
     var pair by rememberSaveable { mutableStateOf<String?>(null) }
     val train = trackTrains.firstOrNull { it.number == trainNumber }
-    val from = pair?.substringBefore('/')?.let(::resolveTrackStation)
-    val to = pair?.substringAfter('/')?.let(::resolveTrackStation)
-    val routeOpen = train != null || from != null && to != null
+    val from = pair?.substringBefore('/')?.let(catalogs.stations::byCode)
+    val to = pair?.substringAfter('/')?.let(catalogs.stations::byCode)
+    val directoryTrain = trainNumber?.let(catalogs.trains::byCode)
+    val routeOpen = directoryTrain != null || from != null && to != null
     val pages = rememberSaveableStateHolder()
     val focus = LocalFocusManager.current
     SideEffect { onSubscreen(routeOpen, train != null) }
@@ -62,16 +90,17 @@ internal fun TrackTrain(
 
     when {
         train != null -> key(train.number) { TrackRunScreen(train, onBack = ::goBack) }
-        from != null && to != null -> TrackPairScreen(from, to, onBack = ::goBack) { trainNumber = it.number }
+        directoryTrain != null -> TrainDirectoryDetails(directoryTrain, ::goBack)
+        from != null && to != null -> TrackPairScreen(from, to, onBack = ::goBack) { open(it.number) }
         else -> pages.SaveableStateProvider("search") {
             TrackSearchScreen(
+                catalogs = catalogs,
                 history = history,
                 open = ::open,
                 removeRecent = { item ->
                     history = history.filter { it != item }
                     preferences.edit().putString("recent", history.joinToString("|")).apply()
                 },
-                openSettings = openSettings
             )
         }
     }
@@ -79,10 +108,10 @@ internal fun TrackTrain(
 
 @Composable
 private fun TrackSearchScreen(
+    catalogs: TrackCatalogs,
     history: List<String>,
     open: (String) -> Unit,
     removeRecent: (String) -> Unit,
-    openSettings: () -> Unit
 ) {
     var from by rememberSaveable { mutableStateOf("") }
     var to by rememberSaveable { mutableStateOf("") }
@@ -95,16 +124,16 @@ private fun TrackSearchScreen(
     val focus = LocalFocusManager.current
 
     fun searchPair() {
-        val start = resolveTrackStation(from)
-        val end = resolveTrackStation(to)
+        val start = catalogs.stations.resolve(from)
+        val end = catalogs.stations.resolve(to)
         when {
-            start == null || end == null -> error = "Choose both stations from the sample directory."
-            start == end -> error = "Choose two different stations."
+            start == null || end == null -> error = "Choose both stations from the offline directory."
+            start.canonicalCode == end.canonicalCode -> error = "Choose two different stations."
             else -> { error = null; open("${start.code}/${end.code}") }
         }
     }
     fun searchTrain() {
-        val train = resolveSampleTrain(query)
+        val train = catalogs.trains.resolve(query) ?: catalogs.trains.suggest(query).singleOrNull()
         if (train == null) error = "Choose a matching train or enter its number."
         else { error = null; open(train.number) }
     }
@@ -121,7 +150,7 @@ private fun TrackSearchScreen(
             ) {
                 Column(Modifier.padding(horizontal = 15.dp, vertical = 12.dp)) {
                     Text("Track Train", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("Sample railway data", style = MaterialTheme.typography.labelMedium)
+                    Text("Offline railway directory", style = MaterialTheme.typography.labelMedium)
                 }
             }
 
@@ -153,7 +182,7 @@ private fun TrackSearchScreen(
             }
             val stationInput = if (field == TrackInput.FROM) from else to
             if ((field == TrackInput.FROM || field == TrackInput.TO) && stationInput.isNotBlank()) {
-                val matches = trackStations.filter { it.matches(stationInput.trim()) }.take(5)
+                val matches = remember(stationInput) { catalogs.stations.suggest(stationInput) }
                 TrackSuggestions(matches.map { it.label }, "No matching stations") { index ->
                     if (field == TrackInput.FROM) from = matches[index].label else to = matches[index].label
                     field = null
@@ -179,7 +208,7 @@ private fun TrackSearchScreen(
                 }
             }
             if (field == TrackInput.TRAIN && query.isNotBlank()) {
-                val matches = trackTrains.filter { it.matches(query.trim()) }
+                val matches = remember(query) { catalogs.trains.suggest(query) }
                 TrackSuggestions(matches.map { it.label }, "No matching trains") { index ->
                     query = matches[index].label
                     field = null
@@ -191,11 +220,11 @@ private fun TrackSearchScreen(
                 TrackPanel {
                     Text("Recent searches", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     history.forEach { item ->
-                        val fromStation = resolveTrackStation(item.substringBefore('/'))
-                        val toStation = resolveTrackStation(item.substringAfter('/'))
+                        val fromStation = catalogs.stations.byCode(item.substringBefore('/'))
+                        val toStation = catalogs.stations.byCode(item.substringAfter('/'))
                         val title = if ('/' in item && fromStation != null && toStation != null) {
                             "${fromStation.name} → ${toStation.name}"
-                        } else trackTrains.firstOrNull { it.number == item }?.label
+                        } else catalogs.trains.byCode(item)?.label
                         if (title != null) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text(title, Modifier.weight(1f).clickable { open(item) }.padding(vertical = 10.dp))
@@ -208,7 +237,6 @@ private fun TrackSearchScreen(
                     }
                 }
             }
-            OutlinedButton(openSettings, modifier = Modifier.semantics { contentDescription = "Track Train settings" }) { Text("Settings") }
         }
     }
 }
@@ -246,8 +274,8 @@ private fun TrackSuggestions(labels: List<String>, emptyMessage: String, select:
 }
 
 @Composable
-private fun TrackPairScreen(from: TrackStation, to: TrackStation, onBack: () -> Unit, open: (SampleTrain) -> Unit) {
-    val matches = trackTrains.filter { it.serves(from.code, to.code) }
+private fun TrackPairScreen(from: StationEntry, to: StationEntry, onBack: () -> Unit, open: (SampleTrain) -> Unit) {
+    val matches = trackTrains.filter { it.serves(from.canonicalCode, to.canonicalCode) }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier.widthIn(max = 620.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -258,8 +286,8 @@ private fun TrackPairScreen(from: TrackStation, to: TrackStation, onBack: () -> 
             Text("${from.name} to ${to.name} · Sample services", style = MaterialTheme.typography.bodyMedium)
             if (matches.isEmpty()) TrackPanel { Text("No sample trains serve this station pair in that direction.") }
             matches.forEach { train ->
-                val start = train.route.first { it.station == from }
-                val end = train.route.first { it.station == to }
+                val start = train.route.first { it.station.canonicalCode == from.canonicalCode }
+                val end = train.route.first { it.station.canonicalCode == to.canonicalCode }
                 Card(onClick = { open(train) }, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(train.label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -270,6 +298,24 @@ private fun TrackPairScreen(from: TrackStation, to: TrackStation, onBack: () -> 
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrainDirectoryDetails(entry: TrainEntry, onBack: () -> Unit) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            Modifier.widthIn(max = 620.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            BackBubble("Back", onBack)
+            TrackPanel {
+                Text("Train ${entry.number}", style = MaterialTheme.typography.titleMedium)
+                Text(entry.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("Offline directory entry", style = MaterialTheme.typography.labelMedium)
+                Text("No mock timetable or tracking preview is available for this train.")
             }
         }
     }

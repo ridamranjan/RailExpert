@@ -165,6 +165,9 @@ class MockWorkflowsTest {
     @Test
     fun trackTrainSearchOpensTimelineMapAndMockTrackingModes() {
         compose.onNodeWithText("Track Train").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodes(hasText("From station")).fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText("Train name or number").performTextReplacement("11020")
         compose.onNodeWithText("Search").performScrollTo().performClick()
         compose.onNodeWithText("Train 11020").assertIsDisplayed()
@@ -191,6 +194,9 @@ class MockWorkflowsTest {
     @Test
     fun trackTrainStationSearchSwapsAndOpensMatchingService() {
         compose.onNodeWithText("Track Train").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodes(hasText("From station")).fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText("From station").performTextReplacement("KUR")
         compose.onNodeWithText("To station").performTextReplacement("BBS")
         compose.onNodeWithContentDescription("Swap stations").performClick()
@@ -201,6 +207,37 @@ class MockWorkflowsTest {
         compose.onNodeWithText("Train 11020").assertIsDisplayed()
         compose.onNodeWithText("←  Back").performClick()
         compose.onNodeWithText("BBS → KUR").assertIsDisplayed()
+    }
+
+    @Test
+    fun trackTrainUsesFullOfflineDirectoryAndSeedsRecentSearches() {
+        val preferences = compose.activity.getSharedPreferences("track_train", 0)
+        val previousHistory = preferences.getString("recent", null)
+        try {
+            compose.runOnIdle { preferences.edit().remove("recent").commit() }
+            compose.onNodeWithText("Track Train").performClick()
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose.onAllNodes(hasText("Bhubaneswar → Khurda Road Jn")).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText("Bhubaneswar → Khurda Road Jn").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithContentDescription("Track Train settings").assertDoesNotExist()
+            val from = compose.onNodeWithText("From station")
+            from.performScrollTo().performClick()
+            from.performTextReplacement("TVC")
+            compose.onNodeWithText("Trivandrum Central (TVC)").performScrollTo().performClick()
+            from.assertTextContains("Trivandrum Central (TVC)")
+
+            val train = compose.onNodeWithText("Train name or number")
+            train.performScrollTo().performClick()
+            train.performTextReplacement("1230")
+            val name = "Howrah-New Delhi Rajdhani Express"
+            compose.onNodeWithText("12301 · $name").performScrollTo().performClick()
+            compose.onNodeWithText("Search").performScrollTo().performClick()
+            compose.onNodeWithText(name).assertIsDisplayed()
+            compose.onNodeWithText("Offline directory entry").assertIsDisplayed()
+        } finally {
+            compose.runOnIdle { preferences.edit().putString("recent", previousHistory).commit() }
+        }
     }
 
     @Test

@@ -10,9 +10,9 @@ The screens, actions and mock store live under `com.re.railexpert.screen.pnr`. T
 
 ## Track Train prototype
 
-The screens live under `com.re.railexpert.screen.track`. The search page resolves sample station codes and train names, supports station swapping, and stores the five most recent searches on-device. Station-pair results include only sample trains that stop at both stations in the selected order. Train results use a dark tracking surface with arrival and departure columns, day markers, expandable intermediate stations, station timing details, a pan-and-zoom schematic map, and an expandable tracking footer. The footer enforces the existing 60-second manual refresh cooldown against simulated reports.
+The screens live under `com.re.railexpert.screen.track`. The search page uses the shared `data.station` and `data.train` catalogs for offline suggestions by code or name. The catalog assets contain identifiers and names, preserving leading zeros. On first use the search history shows starter mock searches. Later writes persist up to five entries, including an intentionally cleared list. The search page supports station swapping and can open a catalog-only train entry when there is no mock timetable. Station-pair results include only sample trains that stop at both stations in the selected order. Train results use a dark tracking surface with arrival and departure columns, day markers, expandable intermediate stations, station timing details, a pan-and-zoom schematic map, and an expandable tracking footer. The footer enforces the existing 60-second manual refresh cooldown against simulated reports.
 
-NTES is the default source shown in the UI. GPS, Cell Tower, and route learning demonstrate screen behavior with mock positions. The prototype includes no provider client, network calls, location permissions, cell collection or route learning storage. RailExpert’s existing Settings screen is used for app appearance.
+NTES is the default source shown in the UI. GPS, Cell Tower, and route learning demonstrate screen behavior with mock positions. The prototype includes no provider client, network calls, location permissions, cell collection or route learning storage. App appearance remains available in the bottom Settings tab.
 
 ## Planned integration
 
