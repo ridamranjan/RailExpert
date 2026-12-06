@@ -1,0 +1,16 @@
+# Android Studio and local SDK configuration
+*.iml
+.idea/
+local.properties
+
+# Gradle and generated Android output
+.gradle/
+build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Local OS metadata
+.DS_Store
+
+.kotlin/

@@ -1,0 +1,27 @@
+# RailExpert
+
+RailExpert is a Kotlin and Jetpack Compose Android app for railway enquiries. The current build is a UI prototype using synthetic data.
+
+| Destination | What to try |
+| --- | --- |
+| Home → PNR | Check a ten-digit number or load a sample. The first check saves the mock journey and opens details. Reopen it from Saved journeys or refresh it manually. |
+| Home → Train Track | Search for a sample train and toggle intermediate stations in the NTES-style timeline. |
+| Home → Seat Availability | Choose a route, boarding date, class, and quota to show sample availability and fare. |
+| Other → Station Master | Search sample stations and switch between the live board and amenities. |
+| Other → Train disruptions | Filter sample cancellations, diversions, and reschedules by category or train. |
+| Settings | Switch between system, light, and dark appearance. The choice persists on the device. |
+
+The three feature tabs appear only on Home. Mock enquiries run locally. PNR saves persist on the device and are excluded from Android backup and transfer. Reopening a saved PNR retains its last check and passenger status. Use sample numbers for this prototype. Passenger and train details are synthetic, and the app makes no network requests.
+
+## Build and verify
+
+Open the project in Android Studio with Android SDK 37 and a JDK 25 Gradle runtime. The app supports Android 8.0 (API 26) or later.
+
+```powershell
+.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest
+.\gradlew.bat :app:connectedDebugAndroidTest
+```
+
+The second command uses a connected device or emulator. The debug APK is under `app/build/outputs/apk/debug/`.
+
+See [Architecture](docs/architecture.md) for the next integration step and [LICENSE](LICENSE) for the MIT terms.

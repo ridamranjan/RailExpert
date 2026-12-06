@@ -1,0 +1,78 @@
+package com.re.railexpert
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import org.junit.Rule
+import org.junit.Test
+
+class MockWorkflowsTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun pnrAutoSavesOpensAndRefreshesTheSameSnapshot() {
+        val sample = "0" + kotlin.random.Random.nextInt(100_000_000, 1_000_000_000)
+
+        compose.onNodeWithText("Check status").performClick()
+        compose.onNodeWithText("Enter all 10 digits.").assertIsDisplayed()
+        compose.onNodeWithText("PNR number").performTextInput(sample)
+        compose.onNodeWithText("Check status").performClick()
+        compose.onNodeWithText("Initial check").assertIsDisplayed()
+        compose.onNodeWithText("Booked: RAC 2 · Now RAC 2").performScrollTo().assertIsDisplayed()
+
+        compose.onNodeWithText("←  Saved PNRs").performScrollTo().performClick()
+        val savedRow = compose.onNodeWithText("Konark Express · PNR ••••••${sample.takeLast(4)}")
+        savedRow.performScrollTo().performClick()
+        compose.onNodeWithText("Initial check").assertIsDisplayed()
+        compose.onNodeWithText("Refresh status").performClick()
+        compose.onNodeWithText("Refreshed once").assertIsDisplayed()
+        compose.onNodeWithText("Booked: RAC 2 · Now B2, berth 35").performScrollTo().assertIsDisplayed()
+
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("Refreshed once").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("←  Saved PNRs").performScrollTo().performClick()
+        compose.onNodeWithText("PNR number").performTextInput(sample)
+        compose.onNodeWithText("Check status").performClick()
+        compose.onNodeWithText("Refreshed once").assertIsDisplayed()
+    }
+
+    @Test
+    fun trackingAndSeatWorkflowsShowMockResults() {
+        compose.onNodeWithText("Train Track").performClick()
+        compose.onNodeWithText("Jatni").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("12841").performScrollTo().performClick()
+        compose.onNodeWithText("Santragachi").performScrollTo().assertIsDisplayed()
+
+        compose.onNodeWithText("Seat Availability").performClick()
+        compose.onNodeWithText("Check availability").performScrollTo().performClick()
+        compose.onNodeWithText("Sample fare").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun otherToolsAndSettingsDoNotShowHomeTabs() {
+        compose.onNodeWithText("Other").performClick()
+        compose.onNodeWithText("PNR").assertDoesNotExist()
+        compose.onNodeWithText("Station Master").performClick()
+        compose.onNodeWithText("Amenities").performScrollTo().performClick()
+        compose.onNodeWithText("Step-free access").performScrollTo().assertIsDisplayed()
+
+        compose.onNodeWithText("←  Other").performScrollTo().performClick()
+        compose.onNodeWithText("Train disruptions").performClick()
+        compose.onNode(hasText("Diverted") and hasClickAction()).performScrollTo().performClick()
+        compose.onNodeWithText("Selected intermediate stops are being bypassed.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Service cancelled for the full journey.").assertDoesNotExist()
+
+        compose.onNodeWithText("Settings").performClick()
+        compose.onNodeWithText("Seat Availability").assertDoesNotExist()
+        compose.onNodeWithText("Dark").performClick()
+        compose.onNodeWithText("System").performClick()
+        compose.onNodeWithText("Home").performClick()
+        compose.onNodeWithText("PNR").assertIsDisplayed()
+    }
+}
