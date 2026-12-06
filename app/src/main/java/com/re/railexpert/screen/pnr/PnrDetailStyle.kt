@@ -21,7 +21,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 
-internal enum class DetailMark { CLOCK, SEAT, TRAIN }
+internal enum class DetailMark { CLOCK, SEAT, TRAIN, JOURNEY, TICKET, PASSENGERS }
 
 @Composable
 internal fun PnrAccentCard(
@@ -81,6 +81,29 @@ internal fun DetailIcon(mark: DetailMark, container: Color, foreground: Color, c
                         line(10, 14, 10, 20)
                         line(18, 14, 18, 20)
                         line(7, 20, 20, 20)
+                    }
+                    DetailMark.JOURNEY -> {
+                        drawCircle(foreground, 2.5f * u, point(5, 6), style = Stroke(stroke))
+                        drawCircle(foreground, 2.5f * u, point(19, 18), style = Stroke(stroke))
+                        line(8, 6, 15, 6)
+                        line(15, 6, 15, 12)
+                        line(15, 12, 8, 12)
+                        line(8, 12, 8, 18)
+                        line(8, 18, 16, 18)
+                    }
+                    DetailMark.TICKET -> {
+                        drawRoundRect(foreground, point(3, 6), Size(18 * u, 12 * u),
+                            androidx.compose.ui.geometry.CornerRadius(2 * u), style = Stroke(stroke))
+                        line(14, 7, 14, 9)
+                        line(14, 11, 14, 13)
+                        line(14, 15, 14, 17)
+                        line(6, 12, 10, 12)
+                    }
+                    DetailMark.PASSENGERS -> {
+                        drawCircle(foreground, 3 * u, point(9, 7), style = Stroke(stroke))
+                        drawArc(foreground, 180f, 180f, false, point(3, 12), Size(12 * u, 10 * u), style = Stroke(stroke))
+                        drawArc(foreground, -90f, 180f, false, point(13, 4), Size(6 * u, 6 * u), style = Stroke(stroke))
+                        drawArc(foreground, -90f, 90f, false, point(13, 12), Size(8 * u, 10 * u), style = Stroke(stroke))
                     }
                     DetailMark.TRAIN -> {
                         drawRoundRect(foreground, point(5, 3), Size(14 * u, 15 * u),

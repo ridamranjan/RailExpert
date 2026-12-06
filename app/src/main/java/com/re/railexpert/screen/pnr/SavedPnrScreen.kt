@@ -1,6 +1,10 @@
 package com.re.railexpert.screen.pnr
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,27 +24,40 @@ import androidx.compose.ui.unit.dp
 @Composable
 private fun PnrHeader(onAdd: () -> Unit, onBin: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(24.dp)
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = colors.primaryContainer,
-        contentColor = colors.onPrimaryContainer
+        shape = shape,
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.outlineVariant)
     ) {
-        Box(Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 5.dp), contentAlignment = Alignment.Center) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("PNR Check", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold)
-                Spacer(Modifier.width(48.dp))
-                TextButton(
+        Row(
+            Modifier.background(Brush.horizontalGradient(listOf(
+                colors.primaryContainer.copy(alpha = .65f).compositeOver(colors.surface), colors.surface
+            ))).padding(horizontal = 10.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Text("PNR Check", Modifier.weight(1f).padding(start = 4.dp),
+                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            OutlinedIconButton(
+                onClick = onBin,
+                modifier = Modifier.size(48.dp).semantics { contentDescription = "Bin" },
+                shape = CircleShape,
+                colors = IconButtonDefaults.outlinedIconButtonColors(containerColor = colors.errorContainer),
+                border = BorderStroke(1.dp, colors.error.copy(alpha = .42f))
+            ) { PnrActionGlyph(PnrAction.BIN, colors.onErrorContainer) }
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                Button(
                     onClick = onAdd,
-                    contentPadding = PaddingValues(horizontal = 4.dp),
-                    modifier = Modifier.semantics { contentDescription = "Add PNR" }
+                    modifier = Modifier.semantics { contentDescription = "Add PNR" },
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 7.dp, vertical = 7.dp)
                 ) {
                     PnrActionGlyph(PnrAction.ADD)
-                    Text("Add PNR")
+                    Text("Add PNR", style = MaterialTheme.typography.labelMedium)
                 }
             }
-            PnrActionButton(PnrAction.BIN, onBin)
         }
     }
 }
@@ -59,13 +76,39 @@ internal fun SavedPnrScreen(
 ) {
     if (location == PnrLocation.BIN) {
         TextButton({ onNavigate(PnrLocation.ACTIVE) }) { Text("←  Saved PNRs") }
-        Text("Bin", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text("Retention · ${retention.label}", style = MaterialTheme.typography.bodyMedium)
-        OutlinedButton(openRetention) { Text("Bin retention settings") }
+        val colors = MaterialTheme.colorScheme
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Bin", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            if (saved.isNotEmpty()) {
+                OutlinedIconButton(
+                    onClick = onClearBin,
+                    modifier = Modifier.semantics { contentDescription = "Delete all permanently" },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = IconButtonDefaults.outlinedIconButtonColors(containerColor = colors.errorContainer),
+                    border = BorderStroke(1.dp, colors.error)
+                ) { PnrActionGlyph(PnrAction.DELETE, colors.onErrorContainer) }
+            }
+        }
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = colors.surface,
+            border = BorderStroke(1.dp, colors.outlineVariant)
+        ) {
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Bin retention", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                PnrPill(retention.days?.let { "$it days" } ?: "Never")
+                FilledTonalIconButton(
+                    onClick = openRetention,
+                    modifier = Modifier.semantics { contentDescription = "Bin retention settings" },
+                    shape = CircleShape
+                ) { PnrActionGlyph(PnrAction.SETTINGS) }
+            }
+        }
         if (saved.isEmpty()) {
             Text("The Bin is empty.")
         } else {
-            OutlinedButton(onClearBin) { Text("Delete all permanently") }
             saved.forEach { reservation ->
                 SavedJourneyCard(reservation, null) { onAction(it, reservation) }
             }

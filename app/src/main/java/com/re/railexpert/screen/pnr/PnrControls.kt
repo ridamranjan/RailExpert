@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -24,7 +25,7 @@ import androidx.compose.ui.unit.dp
 
 internal enum class PnrAction(val label: String) {
     ADD("Add PNR"), COPY("Copy PNR"), BIN("Bin"), DELETE("Delete PNR"),
-    REFRESH("Refresh status"), RECOVER("Recover PNR")
+    REFRESH("Refresh status"), RECOVER("Recover PNR"), SETTINGS("Bin retention settings")
 }
 
 @Composable
@@ -35,8 +36,10 @@ internal fun PnrActionButton(action: PnrAction, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun PnrActionGlyph(action: PnrAction) {
-    val tint = if (action == PnrAction.DELETE) MaterialTheme.colorScheme.error else LocalContentColor.current
+internal fun PnrActionGlyph(action: PnrAction, tintOverride: Color? = null) {
+    val tint = tintOverride ?: if (action == PnrAction.DELETE || action == PnrAction.BIN) {
+        MaterialTheme.colorScheme.error
+    } else LocalContentColor.current
     Canvas(Modifier.size(22.dp)) {
         val unit = size.width / 24
         val stroke = 1.8f * unit
@@ -77,6 +80,16 @@ internal fun PnrActionGlyph(action: PnrAction) {
                     style = Stroke(stroke, cap = StrokeCap.Round))
                 line(20, 5, 20, 10)
                 line(20, 10, 15, 10)
+            }
+            PnrAction.SETTINGS -> {
+                drawCircle(tint, 6.5f * unit, center, style = Stroke(stroke))
+                drawCircle(tint, 2.2f * unit, center, style = Stroke(stroke))
+                for (index in 0 until 8) {
+                    val angle = index * Math.PI / 4
+                    val direction = Offset(kotlin.math.cos(angle).toFloat(), kotlin.math.sin(angle).toFloat())
+                    drawLine(tint, center + direction * (7 * unit), center + direction * (9.5f * unit),
+                        stroke, StrokeCap.Round)
+                }
             }
             PnrAction.RECOVER -> {
                 line(16, 6, 8, 6)

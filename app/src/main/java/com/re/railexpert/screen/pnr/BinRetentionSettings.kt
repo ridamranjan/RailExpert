@@ -1,6 +1,10 @@
 package com.re.railexpert.screen.pnr
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -13,7 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.re.railexpert.InfoRow
-import com.re.railexpert.Panel
+
 
 internal enum class BinRetention(val days: Int?, val label: String) {
     DAYS_7(7, "7 days"),
@@ -28,11 +32,27 @@ internal enum class BinRetention(val days: Int?, val label: String) {
 }
 
 @Composable
-internal fun BinRetentionCard(current: BinRetention, open: () -> Unit) {
-    Panel {
-        InfoRow("Bin retention", current.label)
-        Text("Retention starts when a PNR is moved to the Bin.", style = MaterialTheme.typography.bodySmall)
-        OutlinedButton(open) { Text("Change retention") }
+internal fun BinRetentionCard(current: BinRetention, highlighted: Boolean, open: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val requester = remember { BringIntoViewRequester() }
+    LaunchedEffect(highlighted) {
+        if (highlighted) {
+            withFrameNanos { }
+            requester.bringIntoView()
+        }
+    }
+    Surface(
+        modifier = Modifier.fillMaxWidth().bringIntoViewRequester(requester),
+        shape = RoundedCornerShape(22.dp),
+        color = if (highlighted) colors.primaryContainer else colors.surface,
+        contentColor = if (highlighted) colors.onPrimaryContainer else colors.onSurface,
+        border = if (highlighted) BorderStroke(2.dp, colors.primary) else null
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            InfoRow("Bin retention", current.label)
+            Text("Retention starts when a PNR is moved to the Bin.", style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(open) { Text("Change retention") }
+        }
     }
 }
 

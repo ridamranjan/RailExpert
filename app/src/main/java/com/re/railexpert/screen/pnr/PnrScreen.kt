@@ -17,6 +17,10 @@ internal fun PnrScreen(
     scroll: ScrollState,
     showBin: Boolean,
     setShowBin: (Boolean) -> Unit,
+    adding: Boolean,
+    setAdding: (Boolean) -> Unit,
+    openPnr: String?,
+    setOpenPnr: (String?) -> Unit,
     retention: BinRetention,
     binRevision: Int,
     openRetention: () -> Unit
@@ -26,9 +30,7 @@ internal fun PnrScreen(
     val focus = LocalFocusManager.current
     var saved by remember(store) { mutableStateOf(store.all()) }
     var entered by rememberSaveable { mutableStateOf("") }
-    var adding by rememberSaveable { mutableStateOf(false) }
     val location = if (showBin) PnrLocation.BIN else PnrLocation.ACTIVE
-    var openPnr by rememberSaveable { mutableStateOf<String?>(null) }
     var addError by rememberSaveable { mutableStateOf<String?>(null) }
     var validationError by rememberSaveable { mutableStateOf(false) }
     var pendingDelete by rememberSaveable { mutableStateOf<String?>(null) }
@@ -39,7 +41,7 @@ internal fun PnrScreen(
     LaunchedEffect(store, binRevision) { saved = store.all() }
 
     fun closeAdd() {
-        adding = false
+        setAdding(false)
         entered = ""
         addError = null
         validationError = false
@@ -48,7 +50,7 @@ internal fun PnrScreen(
     BackHandler(adding || details != null || location != PnrLocation.ACTIVE) {
         when {
             adding -> closeAdd()
-            details != null -> openPnr = null
+            details != null -> setOpenPnr(null)
             else -> setShowBin(false)
         }
     }
@@ -64,7 +66,7 @@ internal fun PnrScreen(
         saved = store.all()
         closeAdd()
         focus.clearFocus()
-        openPnr = result.pnr
+        setOpenPnr(result.pnr)
     }
 
     fun perform(action: PnrAction, reservation: MockReservation) {
@@ -94,12 +96,12 @@ internal fun PnrScreen(
             onSample = { check(SamplePnr) },
             onBack = ::closeAdd
         )
-        details != null -> PnrDetailsScreen(details, { openPnr = null }) { perform(it, details) }
+        details != null -> PnrDetailsScreen(details, { setOpenPnr(null) }) { perform(it, details) }
         else -> SavedPnrScreen(
             saved = saved.filter { it.location == location },
             location = location,
-            onAdd = { adding = true },
-            onOpen = { openPnr = it },
+            onAdd = { setAdding(true) },
+            onOpen = setOpenPnr,
             onNavigate = { setShowBin(it == PnrLocation.BIN) },
             retention = retention,
             openRetention = openRetention,
@@ -128,7 +130,7 @@ internal fun PnrScreen(
             confirmButton = {
                 TextButton({
                     if (permanent) store.purge(target?.pnr) else if (target != null) store.moveToBin(target.pnr)
-                    if (openPnr == target?.pnr) openPnr = null
+                    if (openPnr == target?.pnr) setOpenPnr(null)
                     saved = store.all()
                     dismiss()
                 }) { Text(if (permanent) "Delete permanently" else "Move to Bin") }

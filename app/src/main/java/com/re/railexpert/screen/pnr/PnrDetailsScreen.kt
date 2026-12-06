@@ -1,7 +1,6 @@
 package com.re.railexpert.screen.pnr
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -9,18 +8,16 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.re.railexpert.Panel
-import com.re.railexpert.Section
 import java.time.ZonedDateTime
 
 @Composable
@@ -53,12 +50,12 @@ internal fun PnrDetailsScreen(
             PnrActionButton(PnrAction.COPY) { copyPnr(context, reservation.pnr) }
         }
         HorizontalDivider(color = colors.onPrimaryContainer.copy(alpha = .22f))
-        JourneyTimeline(reservation)
+        JourneyRoute(reservation)
         Text("Journey duration · 36 h 40 min", style = MaterialTheme.typography.labelMedium)
     }
 
     PassengerCard(reservation)
-    DetailsCard("Journey information", "Travel and reservation details", listOf(
+    DetailsCard(DetailMark.JOURNEY, "Journey information", "Travel and reservation details", listOf(
         "Travel class" to "3A",
         "Quota" to "General",
         "Boarding station" to "Bhubaneswar (BBS)",
@@ -66,8 +63,8 @@ internal fun PnrDetailsScreen(
         "Chart status" to if (reservation.confirmed) "Chart prepared" else "Chart not prepared"
     ))
     ReservationCard(reservation)
-    Panel {
-        Section("Ticket information", "Sample fare and booking details")
+    PnrDetailCard {
+        DetailHeading(DetailMark.TICKET, "Ticket information", "Sample fare and booking details")
         Surface(shape = RoundedCornerShape(14.dp), color = colors.secondaryContainer,
             contentColor = colors.onSecondaryContainer, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp)) {
@@ -91,44 +88,44 @@ internal fun PnrDetailsScreen(
 }
 
 @Composable
-private fun JourneyTimeline(reservation: MockReservation) {
-    val tint = LocalContentColor.current
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Canvas(Modifier.width(13.dp).height(66.dp)) {
-            val inset = 5.dp.toPx()
-            drawLine(tint.copy(alpha = .4f), Offset(center.x, inset), Offset(center.x, size.height - inset), 2.dp.toPx())
-            drawCircle(tint, 4.dp.toPx(), Offset(center.x, inset))
-            drawCircle(tint, 4.dp.toPx(), Offset(center.x, size.height - inset))
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(13.dp)) {
-            TimelineStation("Bhubaneswar", reservation.departure)
-            TimelineStation("Mumbai CSMT", reservation.arrival)
-        }
+private fun JourneyRoute(reservation: MockReservation) {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        RouteStation("Departure", "Bhubaneswar", reservation.departure, Modifier.weight(1f))
+        Text("→", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+            modifier = Modifier.clearAndSetSemantics { })
+        RouteStation("Destination", "Mumbai CSMT", reservation.arrival, Modifier.weight(1f))
     }
 }
 
 @Composable
-private fun TimelineStation(name: String, time: ZonedDateTime) {
-    Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-    Text("${time.format(journeyTimeFormat)} IST", style = MaterialTheme.typography.bodySmall)
+private fun RouteStation(role: String, name: String, time: ZonedDateTime, modifier: Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(name, modifier = Modifier.clearAndSetSemantics { contentDescription = "$role: $name" },
+            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text("${time.format(journeyTimeFormat)} IST", style = MaterialTheme.typography.bodySmall)
+    }
 }
 
 @Composable
 private fun PassengerCard(reservation: MockReservation) {
     PnrDetailCard {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Passengers", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.weight(1f)) { DetailHeading(DetailMark.PASSENGERS, "Passengers") }
             PnrPill("2 total")
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.End)) {
-            StatusLegend("Booking", passengerPalette(false).ink)
+            if (!reservation.confirmed) StatusLegend("Booking", passengerPalette(false).ink)
             StatusLegend("Current", passengerPalette(true).ink)
         }
         HorizontalDivider()
-        PassengerRow(1, "CNF · B2 · 34", "CNF · B2 · 34")
+        PassengerRow(1, null, "CNF · B2 · 34")
         HorizontalDivider()
-        PassengerRow(2, "RAC 2", if (reservation.confirmed) "CNF · B2 · 35" else "RAC 2")
+        PassengerRow(2, if (reservation.confirmed) null else "RAC 2", if (reservation.confirmed) "CNF · B2 · 35" else "RAC 2")
     }
 }
 
@@ -141,21 +138,23 @@ private fun StatusLegend(label: String, color: Color) {
 }
 
 @Composable
-private fun PassengerRow(index: Int, booking: String, current: String) {
+private fun PassengerRow(index: Int, booking: String?, current: String) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val stacked = maxWidth < 250.dp || LocalDensity.current.fontScale >= 1.3f
         if (stacked) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 PnrPill("P$index")
-                PassengerBadge(booking, false)
+                if (booking != null) PassengerBadge(booking, false)
                 PassengerBadge(current, true)
             }
         } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PnrPill("P$index")
-                PassengerBadge(booking, false, Modifier.weight(1f))
-                Text("/")
-                PassengerBadge(current, true, Modifier.weight(1f))
+                if (booking != null) {
+                    PassengerBadge(booking, false, Modifier.weight(1f))
+                    Text("/")
+                }
+                PassengerBadge(current, true, if (booking == null) Modifier else Modifier.weight(1f))
             }
         }
     }
@@ -213,11 +212,23 @@ private fun ReservationRow(code: String, title: String, description: String, pal
 }
 
 @Composable
-private fun DetailsCard(title: String, description: String, fields: List<Pair<String, String>>) {
-    Panel {
-        Section(title, description)
+private fun DetailsCard(mark: DetailMark, title: String, description: String, fields: List<Pair<String, String>>) {
+    PnrDetailCard {
+        DetailHeading(mark, title, description)
         HorizontalDivider()
         fields.forEach { (label, value) -> Fact(label, value) }
+    }
+}
+
+@Composable
+private fun DetailHeading(mark: DetailMark, title: String, subtitle: String? = null) {
+    val colors = MaterialTheme.colorScheme
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        DetailIcon(mark, colors.secondaryContainer, colors.onSecondaryContainer)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        }
     }
 }
 

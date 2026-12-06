@@ -75,6 +75,8 @@ private fun RailExpert(lifecycle: Lifecycle) {
     var feature by rememberSaveable { mutableStateOf(Feature.PNR) }
     var tool by rememberSaveable { mutableStateOf<Tool?>(null) }
     var showBin by rememberSaveable { mutableStateOf(false) }
+    var addingPnr by rememberSaveable { mutableStateOf(false) }
+    var openedPnr by rememberSaveable { mutableStateOf<String?>(null) }
     var showRetention by rememberSaveable { mutableStateOf(false) }
     var fromBin by rememberSaveable { mutableStateOf(false) }
     var retention by remember {
@@ -103,7 +105,7 @@ private fun RailExpert(lifecycle: Lifecycle) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
-                if (destination == Destination.HOME && !(feature == Feature.PNR && showBin)) {
+                if (destination == Destination.HOME && !(feature == Feature.PNR && (showBin || addingPnr || openedPnr != null))) {
                     Surface(color = MaterialTheme.colorScheme.background) {
                         Row(
                             Modifier.statusBarsPadding().fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp)
@@ -166,11 +168,18 @@ private fun RailExpert(lifecycle: Lifecycle) {
                         ) {
                             when (screen) {
                                 Feature.PNR.name -> PnrScreen(
-                                    scroll, showBin, { showBin = it }, retention, binRevision,
+                                    scroll = scroll,
+                                    showBin = showBin,
+                                    setShowBin = { showBin = it },
+                                    adding = addingPnr,
+                                    setAdding = { addingPnr = it },
+                                    openPnr = openedPnr,
+                                    setOpenPnr = { openedPnr = it },
+                                    retention = retention,
+                                    binRevision = binRevision,
                                     openRetention = {
                                         fromBin = true
                                         destination = Destination.SETTINGS
-                                        showRetention = true
                                     }
                                 )
                                 Feature.TRACK.name -> TrackingScreen()
@@ -178,7 +187,7 @@ private fun RailExpert(lifecycle: Lifecycle) {
                                 Tool.STATION.name -> StationScreen { tool = null }
                                 Tool.DISRUPTIONS.name -> DisruptionsScreen { tool = null }
                                 "other" -> OtherScreen { tool = it }
-                                else -> SettingsScreen(appearance, retention, openRetention = { showRetention = true }) {
+                                else -> SettingsScreen(appearance, retention, highlightRetention = fromBin, openRetention = { showRetention = true }) {
                                     appearance = it
                                     preferences.edit().putString("appearance", it.name).apply()
                                 }
@@ -191,10 +200,6 @@ private fun RailExpert(lifecycle: Lifecycle) {
         if (destination == Destination.SETTINGS && showRetention) {
             fun closeRetention() {
                 showRetention = false
-                if (fromBin) {
-                    destination = Destination.HOME
-                    fromBin = false
-                }
             }
             BinRetentionDialog(retention, ::closeRetention) { selected ->
                 preferences.edit().putString("binRetention", selected.name).apply()
@@ -491,6 +496,7 @@ private fun DisruptionsScreen(back: () -> Unit) {
 private fun SettingsScreen(
     appearance: Appearance,
     retention: BinRetention,
+    highlightRetention: Boolean,
     openRetention: () -> Unit,
     change: (Appearance) -> Unit
 ) {
@@ -501,6 +507,6 @@ private fun SettingsScreen(
             change(Appearance.entries.first { it.label == label })
         }
     }
-    BinRetentionCard(retention, openRetention)
+    BinRetentionCard(retention, highlightRetention, openRetention)
     Panel { InfoRow("Mock data", "Searches and results are simulated on this device.") }
 }
