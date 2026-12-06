@@ -7,11 +7,14 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import com.re.railexpert.Hero
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.re.railexpert.screen.others.cancelledticket.CancelledTicketCard
 import com.re.railexpert.screen.others.cancelledticket.CancelledTicketScreen
@@ -47,11 +50,14 @@ internal fun OthersHomeScreen() {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
-            modifier = Modifier.widthIn(max = 680.dp).fillMaxSize(),
+            modifier = Modifier.widthIn(max = 680.dp).fillMaxSize().testTag("Other tools"),
             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
+                Hero("RailExpert", "Other", "Explore more railway tools.")
+            }
             item(key = "upcoming") { UpcomingTrainsCard { route = OtherRoute.UPCOMING } }
             item(key = "amenities") { StationAmenitiesCard { route = OtherRoute.AMENITIES } }
             item(key = "cancellations") { CancelledTicketCard { route = OtherRoute.CANCELLATIONS } }

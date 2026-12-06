@@ -14,6 +14,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.re.railexpert.data.station.StationEntry
 import com.re.railexpert.screen.others.*
+import com.re.railexpert.screen.common.*
 import com.re.railexpert.screen.track.trackTrains
 import java.time.LocalTime
 
@@ -24,7 +25,7 @@ internal fun UpcomingTrainsScreen(back: () -> Unit) {
     }
 }
 
-private enum class Movement(val label: String) { ALL("All trains"), ARRIVALS("Arrivals"), DEPARTURES("Departures") }
+private enum class Movement(val label: String) { ARRIVALS("Arrivals"), DEPARTURES("Departures") }
 private enum class BoardSort(val label: String) {
     ARRIVAL("Earliest arrival"), DEPARTURE("Earliest departure"), DELAY("Longest delay")
 }
@@ -43,20 +44,19 @@ private fun UpcomingBoard(station: StationEntry, back: () -> Unit) {
         }
     }
     var query by rememberSaveable { mutableStateOf("") }
-    var movement by rememberSaveable { mutableStateOf(Movement.ALL) }
-    var platform by rememberSaveable { mutableStateOf("") }
+    var movements by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var platforms by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var delayedOnly by rememberSaveable { mutableStateOf(false) }
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
     var sort by rememberSaveable { mutableStateOf(BoardSort.ARRIVAL) }
     var sortOpen by remember { mutableStateOf(false) }
     val filtered = trains.filter { train ->
         (train.number.contains(query.trim(), true) || train.name.contains(query.trim(), true)) &&
-            (platform.isEmpty() || train.platform == platform) && (!delayedOnly || train.delay > 0) &&
-            when (movement) {
-                Movement.ALL -> true
-                Movement.ARRIVALS -> train.arrival != null
-                Movement.DEPARTURES -> train.departure != null
-            }
+            (platforms.isEmpty() || train.platform in platforms) &&
+            (!delayedOnly || train.delay > 0) &&
+            (movements.isEmpty() ||
+                (Movement.ARRIVALS.name in movements && train.arrival != null) ||
+                (Movement.DEPARTURES.name in movements && train.departure != null))
     }.let { matches ->
         when (sort) {
             BoardSort.ARRIVAL -> matches.sortedBy { it.arrival ?: "99:99" }
@@ -72,12 +72,11 @@ private fun UpcomingBoard(station: StationEntry, back: () -> Unit) {
                     "Next 8 hours · Sample updated ${sampleTime(refresh.updatedAt)}", OtherFeatureIcon.UPCOMING)
             }
             item {
-                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Train name or number") },
-                    singleLine = true)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton({ filtersOpen = true }) { Text("Train filters") }
+                SearchToolbar(query, { query = it }, "Train name or number") {
+                    val active = movements.size + platforms.size + if (delayedOnly) 1 else 0
+                    SearchTool("Train filters", SearchGlyph.FILTER, { filtersOpen = true }, active)
                     Box {
-                        OutlinedButton({ sortOpen = true }) { Text("Sort") }
+                        SearchTool("Sort", SearchGlyph.SORT, { sortOpen = true })
                         DropdownMenu(sortOpen, { sortOpen = false }) {
                             BoardSort.entries.forEach { option ->
                                 DropdownMenuItem({ Text(option.label) }, { sort = option; sortOpen = false })
@@ -112,19 +111,27 @@ private fun UpcomingBoard(station: StationEntry, back: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("Arrivals and departures", style = MaterialTheme.typography.titleSmall)
-                Movement.entries.forEach { option ->
-                    FilterChip(movement == option, { movement = option }, label = { Text(option.label) })
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Movement.entries.forEach { option ->
+                        FilterChip(option.name in movements, {
+                            movements = ArrayList(if (option.name in movements) movements - option.name else movements + option.name)
+                        }, label = { Text(option.label) })
+                    }
                 }
                 FilterChip(delayedOnly, { delayedOnly = !delayedOnly }, label = { Text("Delayed trains only") })
                 Text("Platform", style = MaterialTheme.typography.titleSmall)
-                FilterChip(platform.isEmpty(), { platform = "" }, label = { Text("All platforms") })
-                trains.mapNotNull(BoardTrain::platform).distinct().sorted().forEach { value ->
-                    FilterChip(platform == value, { platform = value }, label = { Text(value) })
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(platforms.isEmpty(), { platforms = arrayListOf() }, label = { Text("All platforms") })
+                    trains.mapNotNull(BoardTrain::platform).distinct().sorted().forEach { value ->
+                        FilterChip(value in platforms, {
+                            platforms = ArrayList(if (value in platforms) platforms - value else platforms + value)
+                        }, label = { Text(value) })
+                    }
                 }
             }
         },
         confirmButton = { Button({ filtersOpen = false }) { Text("Done") } },
-        dismissButton = { TextButton({ movement = Movement.ALL; delayedOnly = false; platform = "" }) { Text("Reset") } }
+        dismissButton = { TextButton({ movements = arrayListOf(); delayedOnly = false; platforms = arrayListOf() }) { Text("Reset") } }
     )
 }
 

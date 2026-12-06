@@ -3,7 +3,6 @@ package com.re.railexpert.screen.track
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,13 +15,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.re.railexpert.BackBubble
 import com.re.railexpert.screen.common.RailSuggestion
 import com.re.railexpert.screen.common.RailSuggestionField
+import com.re.railexpert.screen.common.RecentSearchRow
 import com.re.railexpert.screen.common.StationSearchFields
 import com.re.railexpert.data.station.StationCatalog
 import com.re.railexpert.data.train.TrainCatalog
@@ -193,13 +191,8 @@ private fun TrackSearchScreen(
                             "${fromStation.name} → ${toStation.name}"
                         } else catalogs.trains.byCode(item)?.label
                         if (title != null) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text(title, Modifier.weight(1f).clickable { open(item) }.padding(vertical = 10.dp))
-                                IconButton(
-                                    onClick = { removeRecent(item) },
-                                    modifier = Modifier.semantics { contentDescription = "Remove recent search $title" }
-                                ) { Text("×") }
-                            }
+                            RecentSearchRow(title, if ('/' in item) "Station pair" else "Train lookup",
+                                "Remove recent search $title", open = { open(item) }, remove = { removeRecent(item) })
                         }
                     }
                 }

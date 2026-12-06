@@ -57,11 +57,17 @@ internal fun RailSuggestionField(
             label = { Text(label) },
             placeholder = hint?.let { { Text(it) } },
             singleLine = true,
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(20.dp),
+            leadingIcon = { SearchIcon(SearchGlyph.SEARCH) },
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = colors.surfaceContainerLow,
+                unfocusedContainerColor = colors.surfaceContainerLow,
+                unfocusedBorderColor = colors.outlineVariant
+            ),
             trailingIcon = if (value.isEmpty()) null else {
                 {
                     IconButton({ edit(""); expanded = false }, Modifier.semantics { contentDescription = "Clear $label" }) {
-                        Text("×")
+                        SearchIcon(SearchGlyph.CLOSE)
                     }
                 }
             },

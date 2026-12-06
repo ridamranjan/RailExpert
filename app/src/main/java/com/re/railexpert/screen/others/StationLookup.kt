@@ -13,8 +13,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.re.railexpert.data.station.StationCatalog
@@ -22,6 +20,7 @@ import com.re.railexpert.data.station.StationEntry
 import com.re.railexpert.data.train.TrainCatalog
 import com.re.railexpert.screen.common.RailSuggestion
 import com.re.railexpert.screen.common.RailSuggestionField
+import com.re.railexpert.screen.common.RecentSearchRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -109,13 +108,8 @@ internal fun StationLookup(
                             TextButton({ record(emptyList()) }) { Text("Clear history") }
                         }
                         recent.forEach { item ->
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                TextButton({ open(item) }, Modifier.weight(1f)) { Text(item.label) }
-                                IconButton(
-                                    { record(history.filter { it != item.code }) },
-                                    Modifier.semantics { contentDescription = "Remove ${item.label} from history" }
-                                ) { Text("×") }
-                            }
+                            RecentSearchRow(item.label, "Station lookup", "Remove ${item.label} from history",
+                                open = { open(item) }, remove = { record(history.filter { it != item.code }) })
                         }
                     }
                 }

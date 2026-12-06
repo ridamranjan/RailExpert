@@ -14,6 +14,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import org.junit.Rule
@@ -314,7 +316,10 @@ class MockWorkflowsTest {
         upcoming.performClick()
         enterRailSuggestion("Station name or code", "BBS", "Bhubaneswar (BBS)")
         compose.onNodeWithText("Search").performClick()
-        compose.onNodeWithText("Train filters").performClick()
+        compose.onNodeWithContentDescription("Train filters").performClick()
+        compose.onNodeWithText("Arrivals").performClick().assertIsSelected()
+        compose.onNodeWithText("Departures").performClick().assertIsSelected()
+        compose.onNodeWithText("Arrivals").assertIsSelected()
         compose.onNodeWithText("Delayed trains only").assertIsDisplayed()
         compose.onNodeWithText("Done").performClick()
         compose.onNodeWithContentDescription("Back").performClick()
@@ -326,7 +331,7 @@ class MockWorkflowsTest {
         compose.onNodeWithText("Search").performClick()
         compose.onNodeWithText("Waiting rooms").performClick()
         compose.onNodeWithText("Sample rooms near the main concourse.").assertIsDisplayed()
-        compose.onNodeWithText("Done").performClick()
+        compose.onNodeWithContentDescription("Close amenity details").performClick()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithContentDescription("Back").performClick()
         upcoming.assertIsDisplayed()
@@ -337,8 +342,9 @@ class MockWorkflowsTest {
         compose.onNodeWithText("Other").performClick()
 
         compose.onNodeWithText("Cancelled Ticket").performScrollTo().performClick()
-        compose.onNodeWithText("Filters").performClick()
-        compose.onNode(hasText("Fully cancelled") and !hasText("11020 · Konark Express")).performClick()
+        compose.onNodeWithContentDescription("Filters").performClick()
+        compose.onNodeWithText("Fully cancelled").performClick()
+        compose.onNodeWithText("Diverted").performClick()
         androidx.test.espresso.Espresso.pressBack()
         compose.onNodeWithText("12841 · Coromandel Express").assertDoesNotExist()
         compose.onNodeWithText("11020 · Konark Express").performScrollTo().performClick()
@@ -347,13 +353,29 @@ class MockWorkflowsTest {
         compose.onNodeWithContentDescription("Back").performClick()
 
         compose.onNodeWithText("Fare Price Calculator").performScrollTo().performClick()
+        compose.onNodeWithText("Train number").performTextReplacement("11020")
+        compose.onNodeWithText("Journey date", substring = true).performScrollTo().performClick()
+        androidx.test.espresso.Espresso.onView(
+            androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom(android.widget.DatePicker::class.java)
+        ).check { view, error ->
+            if (error != null) throw error
+            val minimum = java.time.Instant.ofEpochMilli((view as android.widget.DatePicker).minDate)
+                .atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+            org.junit.Assert.assertEquals(java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")), minimum)
+        }
+        androidx.test.espresso.Espresso.pressBack()
         enterRailSuggestion("From station", "BBS", "Bhubaneswar (BBS)")
         enterRailSuggestion("To station", "KUR", "Khurda Road Jn (KUR)")
+        compose.onNodeWithText("3E").performScrollTo().performClick()
+        compose.onNodeWithText("Ladies (LD)").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Lower Berth / Senior Citizen (SS)").performScrollTo().performClick()
         compose.onNodeWithText("Calculate fare").performScrollTo().performClick()
+        compose.onNodeWithText("3E · Lower Berth / Senior Citizen", substring = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Estimated total").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
 
-        compose.onNodeWithText("Train Delays").performScrollTo().performClick()
+        compose.onNodeWithTag("Other tools").performScrollToNode(hasText("Train Delays"))
+        compose.onNodeWithText("Train Delays").performClick()
         enterRailSuggestion("Train name or number", "11020", "11020 · Konark Express")
         compose.onNodeWithText("Show delay history").performScrollTo().performClick()
         compose.onNodeWithText("Average delay", substring = true).performScrollTo().assertIsDisplayed()

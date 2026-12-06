@@ -40,8 +40,8 @@ Keep this document and the README aligned with each implementation change. Revis
 
 ## Other tab mock workflows
 
-- Search Upcoming Trains and Search Station Amenities share the offline station directory and keep independent histories of their six most recent searches. The train board supports name or number, arrival or departure, platform, delay, and sorting filters. Amenities are grouped into expandable categories with facility detail dialogs.
-- Cancelled Ticket shows a sample disruption board with an IST clock, disruption counts, train and station search, filters, sorting, and expandable notices.
-- Fare Price Calculator combines a supported sample route, class, and quota to produce an illustrative fare breakdown. Its values are local fixtures and a simple calculation.
+- Search Upcoming Trains and Search Station Amenities share the offline station directory and keep independent histories of their six most recent searches. The train board puts filter and sort icons next to search, allows multiple movements and platforms, and supports a delayed-only option. Station and Track Train search histories share the same tappable row design. Amenities retain the RailExpert header above StationMaster-inspired category cards, facility tiles, and details.
+- Cancelled Ticket shows a sample disruption board with an IST clock, color-coded disruption counts, inline train and station search with multi-select filters and sorting, and expandable notices.
+- Fare Price Calculator validates a five-digit train number and matches the station pair against its sample route. The journey date is today or later in IST. Classes are 2S, SL, 3E, 3A, 2A, 1A, CC and EC. Quotas are General, Tatkal, Ladies, and Lower Berth / Senior Citizen. Its fares are illustrative local calculations.
 - Train Delays accepts a train name or number and shows sample daily arrival delays, their average, and the longest delay for supported trains.
 - Refresh is simulated locally. The sample controls retain the reference cooldowns of 5 minutes for upcoming trains, 24 hours for amenities, and 2 minutes for cancellations.
