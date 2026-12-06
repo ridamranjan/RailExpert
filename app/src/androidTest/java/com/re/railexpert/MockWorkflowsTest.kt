@@ -301,18 +301,20 @@ class MockWorkflowsTest {
     }
 
     @Test
-    fun otherToolsAndSettingsDoNotShowHomeTabs() {
+    fun otherShowsFiveDisplayOnlyCardsAndSettingsStillOpens() {
         compose.onNodeWithText("Other").performClick()
         compose.onNodeWithText("PNR").assertDoesNotExist()
-        compose.onNodeWithText("Station Master").performClick()
-        compose.onNodeWithText("Amenities").performScrollTo().performClick()
-        compose.onNodeWithText("Step-free access").performScrollTo().assertIsDisplayed()
-
-        compose.onNodeWithText("←  Other").performScrollTo().performClick()
-        compose.onNodeWithText("Train disruptions").performClick()
-        compose.onNode(hasText("Diverted") and hasClickAction()).performScrollTo().performClick()
-        compose.onNodeWithText("Selected intermediate stops are being bypassed.").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Service cancelled for the full journey.").assertDoesNotExist()
+        val upcoming = compose.onNodeWithText("Search Upcoming Trains").assertIsDisplayed()
+        val amenities = compose.onNodeWithText("Search Station Amenities").assertIsDisplayed()
+        org.junit.Assert.assertTrue(upcoming.fetchSemanticsNode().boundsInRoot.left < amenities.fetchSemanticsNode().boundsInRoot.left)
+        val titles = listOf("Search Upcoming Trains", "Search Station Amenities", "Cancelled Ticket",
+            "Fare Price Calculator", "Train Delays")
+        titles.forEach { title ->
+            compose.onNodeWithText(title).performScrollTo().assertIsDisplayed()
+            compose.onNode(hasText(title) and hasClickAction()).assertDoesNotExist()
+        }
+        compose.onNodeWithText("Station Master").assertDoesNotExist()
+        compose.onNodeWithText("Train disruptions").assertDoesNotExist()
 
         compose.onNodeWithText("Settings").performClick()
         compose.onNodeWithText("Search Train").assertDoesNotExist()

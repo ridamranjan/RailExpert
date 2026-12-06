@@ -12,7 +12,6 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -22,7 +21,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -39,7 +37,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -53,6 +50,7 @@ import com.re.railexpert.screen.pnr.MockPnrStore
 import com.re.railexpert.screen.pnr.PnrScreen
 import com.re.railexpert.screen.track.TrackTrain
 import com.re.railexpert.screen.searchtrain.SearchTrain
+import com.re.railexpert.screen.others.home.OthersHomeScreen
 import com.re.railexpert.ui.theme.RailExpertTheme
 
 class MainActivity : ComponentActivity() {
@@ -65,7 +63,6 @@ class MainActivity : ComponentActivity() {
 
 private enum class Destination(val label: String) { HOME("Home"), OTHER("Other"), SETTINGS("Settings") }
 private enum class Feature(val label: String) { PNR("PNR"), TRACK("Track Train"), SEATS("Search Train") }
-private enum class Tool { STATION, DISRUPTIONS }
 private enum class Appearance(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
 
 @Composable
@@ -77,7 +74,6 @@ private fun RailExpert(lifecycle: Lifecycle) {
     }
     var destination by rememberSaveable { mutableStateOf(Destination.HOME) }
     var feature by rememberSaveable { mutableStateOf(Feature.PNR) }
-    var tool by rememberSaveable { mutableStateOf<Tool?>(null) }
     var trackSubscreen by rememberSaveable { mutableStateOf(false) }
     var seatResults by rememberSaveable { mutableStateOf(false) }
     var trackRun by rememberSaveable { mutableStateOf(false) }
@@ -110,7 +106,7 @@ private fun RailExpert(lifecycle: Lifecycle) {
     }
 
     BackHandler(destination != Destination.HOME) {
-        if (destination == Destination.OTHER && tool != null) tool = null else destination = Destination.HOME
+        destination = Destination.HOME
         fromBin = false
     }
 
@@ -151,7 +147,6 @@ private fun RailExpert(lifecycle: Lifecycle) {
                         NavigationBarItem(
                             selected = item == destination,
                             onClick = {
-                                if (item == Destination.OTHER && destination == Destination.OTHER) tool = null
                                 destination = item
                                 fromBin = false
                             },
@@ -164,7 +159,7 @@ private fun RailExpert(lifecycle: Lifecycle) {
         ) { insets ->
             val page = when (destination) {
                 Destination.HOME -> feature.name
-                Destination.OTHER -> tool?.name ?: "other"
+                Destination.OTHER -> "other"
                 Destination.SETTINGS -> "settings"
             }
             Crossfade(
@@ -183,6 +178,10 @@ private fun RailExpert(lifecycle: Lifecycle) {
                     }
                     if (screen == Feature.SEATS.name) {
                         SearchTrain { seatResults = it }
+                        return@SaveableStateProvider
+                    }
+                    if (screen == "other") {
+                        OthersHomeScreen()
                         return@SaveableStateProvider
                     }
                     val scroll = rememberScrollState()
@@ -209,9 +208,6 @@ private fun RailExpert(lifecycle: Lifecycle) {
                                         destination = Destination.SETTINGS
                                     }
                                 )
-                                Tool.STATION.name -> StationScreen { tool = null }
-                                Tool.DISRUPTIONS.name -> DisruptionsScreen { tool = null }
-                                "other" -> OtherScreen { tool = it }
                                 else -> SettingsScreen(appearance, retention, highlightRetention = fromBin, openRetention = { showRetention = true }) {
                                     appearance = it
                                     preferences.edit().putString("appearance", it.name).apply()
@@ -312,19 +308,6 @@ internal fun Section(title: String, detail: String? = null) {
 }
 
 @Composable
-internal fun RailField(
-    label: String, value: String, onChange: (String) -> Unit, placeholder: String,
-    keyboard: KeyboardType = KeyboardType.Text, error: String? = null
-) {
-    OutlinedTextField(
-        value, onChange, modifier = Modifier.fillMaxWidth(), label = { Text(label) },
-        placeholder = { Text(placeholder) }, singleLine = true,
-        isError = error != null, supportingText = error?.let { message -> { Text(message) } },
-        keyboardOptions = KeyboardOptions(keyboardType = keyboard), shape = RoundedCornerShape(15.dp)
-    )
-}
-
-@Composable
 internal fun BackBubble(label: String, onBack: () -> Unit) {
     FilledTonalButton(onBack, shape = CircleShape) { Text("←  $label") }
 }
@@ -362,80 +345,6 @@ private fun ChoiceRow(values: List<String>, selected: String, onSelect: (String)
             FilterChip(selected = selected == value, onClick = { onSelect(value) }, label = { Text(value) })
         }
     }
-}
-
-@Composable
-private fun OtherScreen(open: (Tool) -> Unit) {
-    Hero("Rail tools", "At the station", "Look up station facilities and changes to train services.")
-    Panel {
-        ToolRow("Station Master", "Arrival and departure boards, platforms and amenities") { open(Tool.STATION) }
-        HorizontalDivider()
-        ToolRow("Train disruptions", "Cancellations, diversions and reschedules") { open(Tool.DISRUPTIONS) }
-    }
-}
-
-@Composable
-internal fun ToolRow(title: String, subtitle: String, open: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = open)
-        .padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-        }
-        Text("→", fontSize = 24.sp, modifier = Modifier.padding(start = 10.dp), color = MaterialTheme.colorScheme.primary)
-    }
-}
-
-@Composable
-private fun StationScreen(back: () -> Unit) {
-    var query by rememberSaveable { mutableStateOf("") }
-    var station by rememberSaveable { mutableStateOf("BBS") }
-    var tab by rememberSaveable { mutableStateOf("Live board") }
-    val stations = mapOf("BBS" to "Bhubaneswar", "NDLS" to "New Delhi", "KGP" to "Kharagpur")
-    val matches = stations.filter { (code, name) -> code.contains(query.trim(), true) || name.contains(query.trim(), true) }
-    BackBubble("Other", back)
-    Hero("Station tools", "Station Master", "Find arrivals, departures and facilities.")
-    Panel {
-        RailField("Station name or code", query, { query = it }, "e.g. BBS or New Delhi")
-        ChoiceRow(matches.keys.toList(), station) { station = it }
-        if (matches.isEmpty()) Section("No matching sample stations", "Try BBS, NDLS or KGP.")
-    }
-    Panel {
-        InfoRow(stations.getValue(station), "$station · Sample station", "Demo")
-        ChoiceRow(listOf("Live board", "Amenities"), tab) { tab = it }
-        HorizontalDivider()
-        if (tab == "Live board") {
-            InfoRow("Intercity Express", "Arrival 09:24 · Platform 2", "On time")
-            InfoRow("Regional Express", "Departure 09:51 · Platform 4", "+12 min")
-        } else {
-            InfoRow("Step-free access", "Main entrance and platform 1")
-            InfoRow("Waiting rooms", "Near the main concourse", "2")
-            InfoRow("Drinking water", "Platforms 1 and 2")
-        }
-    }
-}
-
-private data class Disruption(val train: String, val kind: String, val detail: String)
-private val disruptions = listOf(
-    Disruption("12841 · Coromandel Express", "Cancelled", "Service cancelled for the full journey."),
-    Disruption("11020 · Konark Express", "Diverted", "Selected intermediate stops are being bypassed."),
-    Disruption("12002 · Shatabdi Express", "Rescheduled", "Expected departure moved to 11:40.")
-)
-
-@Composable
-private fun DisruptionsScreen(back: () -> Unit) {
-    var filter by rememberSaveable { mutableStateOf("All") }
-    var query by rememberSaveable { mutableStateOf("") }
-    val matches = disruptions.filter { (filter == "All" || it.kind == filter) && it.train.contains(query.trim(), true) }
-    BackBubble("Other", back)
-    Hero("Service updates", "Train disruptions", "Check cancellations, diversions and reschedules.")
-    Panel {
-        RailField("Filter by train", query, { query = it }, "Train name or number")
-        ChoiceRow(listOf("All", "Cancelled", "Diverted", "Rescheduled"), filter) { filter = it }
-        Text("Sample update · 08:40 IST", style = MaterialTheme.typography.bodySmall)
-    }
-    if (matches.isEmpty()) Panel { Section("No matching updates", "Try another train or filter.") }
-    matches.forEach { item -> Panel { Tag(item.kind); Section(item.train, item.detail) } }
 }
 
 @Composable
