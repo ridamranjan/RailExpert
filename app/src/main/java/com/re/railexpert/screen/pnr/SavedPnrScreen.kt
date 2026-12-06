@@ -18,7 +18,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 @Composable
-private fun PnrHeader(title: String, subtitle: String, onAdd: (() -> Unit)? = null) {
+private fun PnrHeader(onAdd: () -> Unit, onBin: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -26,19 +26,21 @@ private fun PnrHeader(title: String, subtitle: String, onAdd: (() -> Unit)? = nu
         color = colors.primaryContainer,
         contentColor = colors.onPrimaryContainer
     ) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall)
-            }
-            if (onAdd != null) {
-                FilledIconButton(
+        Box(Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 5.dp), contentAlignment = Alignment.Center) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("PNR Check", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(48.dp))
+                TextButton(
                     onClick = onAdd,
+                    contentPadding = PaddingValues(horizontal = 4.dp),
                     modifier = Modifier.semantics { contentDescription = "Add PNR" }
                 ) {
                     PnrActionGlyph(PnrAction.ADD)
+                    Text("Add PNR")
                 }
             }
+            PnrActionButton(PnrAction.BIN, onBin)
         }
     }
 }
@@ -51,28 +53,26 @@ internal fun SavedPnrScreen(
     onOpen: (String) -> Unit,
     onNavigate: (PnrLocation) -> Unit,
     onAction: (PnrAction, MockReservation) -> Unit,
+    retention: BinRetention,
+    openRetention: () -> Unit,
     onClearBin: () -> Unit
 ) {
-    if (location != PnrLocation.ACTIVE) {
+    if (location == PnrLocation.BIN) {
         TextButton({ onNavigate(PnrLocation.ACTIVE) }) { Text("←  Saved PNRs") }
-        val inBin = location == PnrLocation.BIN
-        PnrHeader(if (inBin) "Bin" else "Archive",
-            if (inBin) "Deleted PNRs are kept for 30 days" else "Journeys hidden from your active list")
+        Text("Bin", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text("Retention · ${retention.label}", style = MaterialTheme.typography.bodyMedium)
+        OutlinedButton(openRetention) { Text("Bin retention settings") }
         if (saved.isEmpty()) {
-            Text(if (inBin) "The Bin is empty." else "No archived journeys.")
+            Text("The Bin is empty.")
         } else {
-            if (inBin) OutlinedButton(onClearBin) { Text("Delete all permanently") }
+            OutlinedButton(onClearBin) { Text("Delete all permanently") }
             saved.forEach { reservation ->
                 SavedJourneyCard(reservation, null) { onAction(it, reservation) }
             }
         }
         return
     }
-    PnrHeader("PNR Expert", "Your journeys, saved", onAdd)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton({ onNavigate(PnrLocation.ARCHIVE) }) { Text("Archive") }
-        OutlinedButton({ onNavigate(PnrLocation.BIN) }) { Text("Bin") }
-    }
+    PnrHeader(onAdd, onBin = { onNavigate(PnrLocation.BIN) })
     if (saved.isEmpty()) {
         Spacer(Modifier.height(22.dp))
         Column(
@@ -133,9 +133,6 @@ private fun SavedJourneyCard(reservation: MockReservation, onOpen: (() -> Unit)?
                     fontWeight = FontWeight.SemiBold)
                 if (reservation.location == PnrLocation.ACTIVE) {
                     PnrActionButton(PnrAction.COPY) { copyPnr(context, reservation.pnr) }
-                    if (java.time.ZonedDateTime.now(railwayZone) < reservation.arrival) {
-                        PnrActionButton(PnrAction.ARCHIVE) { onAction(PnrAction.ARCHIVE) }
-                    }
                 } else {
                     PnrActionButton(PnrAction.RECOVER) { onAction(PnrAction.RECOVER) }
                 }
@@ -151,7 +148,10 @@ private fun SavedJourneyCard(reservation: MockReservation, onOpen: (() -> Unit)?
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                 verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    PnrPill(reservation.pnrLabel)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("PNR", style = MaterialTheme.typography.labelMedium)
+                        PnrPill(reservation.pnr)
+                    }
                     Text("Checked ${timeLabel(reservation.checkedAt)}",
                         style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                 }

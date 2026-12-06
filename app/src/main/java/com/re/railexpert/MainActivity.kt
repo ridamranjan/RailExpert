@@ -41,6 +41,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import com.re.railexpert.screen.pnr.BinRetention
+import com.re.railexpert.screen.pnr.BinRetentionCard
+import com.re.railexpert.screen.pnr.BinRetentionDialog
+import com.re.railexpert.screen.pnr.MockPnrStore
 import com.re.railexpert.screen.pnr.PnrScreen
 import com.re.railexpert.ui.theme.RailExpertTheme
 
@@ -48,7 +55,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { RailExpert() }
+        setContent { RailExpert(lifecycle) }
     }
 }
 
@@ -58,7 +65,7 @@ private enum class Tool { STATION, DISRUPTIONS }
 private enum class Appearance(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
 
 @Composable
-private fun RailExpert() {
+private fun RailExpert(lifecycle: Lifecycle) {
     val context = LocalContext.current
     val preferences = remember(context) { context.getSharedPreferences("railexpert", Context.MODE_PRIVATE) }
     var appearance by remember {
@@ -67,18 +74,36 @@ private fun RailExpert() {
     var destination by rememberSaveable { mutableStateOf(Destination.HOME) }
     var feature by rememberSaveable { mutableStateOf(Feature.PNR) }
     var tool by rememberSaveable { mutableStateOf<Tool?>(null) }
+    var showBin by rememberSaveable { mutableStateOf(false) }
+    var showRetention by rememberSaveable { mutableStateOf(false) }
+    var fromBin by rememberSaveable { mutableStateOf(false) }
+    var retention by remember {
+        mutableStateOf(BinRetention.entries.find { it.name == preferences.getString("binRetention", null) }
+            ?: BinRetention.DAYS_30)
+    }
+    val pnrStore = remember(context) { MockPnrStore(context) }
+    var binRevision by remember { mutableIntStateOf(0) }
+    LaunchedEffect(lifecycle, pnrStore, retention) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                if (pnrStore.expireBin(retention)) binRevision++
+                delay(60_000)
+            }
+        }
+    }
     val pageState = rememberSaveableStateHolder()
     val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
 
     BackHandler(destination != Destination.HOME) {
         if (destination == Destination.OTHER && tool != null) tool = null else destination = Destination.HOME
+        fromBin = false
     }
 
     RailExpertTheme(darkTheme = appearance == Appearance.DARK || appearance == Appearance.SYSTEM && systemDark) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
-                if (destination == Destination.HOME) {
+                if (destination == Destination.HOME && !(feature == Feature.PNR && showBin)) {
                     Surface(color = MaterialTheme.colorScheme.background) {
                         Row(
                             Modifier.statusBarsPadding().fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp)
@@ -113,6 +138,7 @@ private fun RailExpert() {
                             onClick = {
                                 if (item == Destination.OTHER && destination == Destination.OTHER) tool = null
                                 destination = item
+                                fromBin = false
                             },
                             icon = { NavIcon(item) },
                             label = { Text(item.label) }
@@ -139,13 +165,20 @@ private fun RailExpert() {
                             verticalArrangement = Arrangement.spacedBy(17.dp)
                         ) {
                             when (screen) {
-                                Feature.PNR.name -> PnrScreen(scroll)
+                                Feature.PNR.name -> PnrScreen(
+                                    scroll, showBin, { showBin = it }, retention, binRevision,
+                                    openRetention = {
+                                        fromBin = true
+                                        destination = Destination.SETTINGS
+                                        showRetention = true
+                                    }
+                                )
                                 Feature.TRACK.name -> TrackingScreen()
                                 Feature.SEATS.name -> SeatsScreen()
                                 Tool.STATION.name -> StationScreen { tool = null }
                                 Tool.DISRUPTIONS.name -> DisruptionsScreen { tool = null }
                                 "other" -> OtherScreen { tool = it }
-                                else -> SettingsScreen(appearance) {
+                                else -> SettingsScreen(appearance, retention, openRetention = { showRetention = true }) {
                                     appearance = it
                                     preferences.edit().putString("appearance", it.name).apply()
                                 }
@@ -153,6 +186,21 @@ private fun RailExpert() {
                         }
                     }
                 }
+            }
+        }
+        if (destination == Destination.SETTINGS && showRetention) {
+            fun closeRetention() {
+                showRetention = false
+                if (fromBin) {
+                    destination = Destination.HOME
+                    fromBin = false
+                }
+            }
+            BinRetentionDialog(retention, ::closeRetention) { selected ->
+                preferences.edit().putString("binRetention", selected.name).apply()
+                retention = selected
+                if (pnrStore.expireBin(selected)) binRevision++
+                closeRetention()
             }
         }
     }
@@ -440,7 +488,12 @@ private fun DisruptionsScreen(back: () -> Unit) {
 }
 
 @Composable
-private fun SettingsScreen(appearance: Appearance, change: (Appearance) -> Unit) {
+private fun SettingsScreen(
+    appearance: Appearance,
+    retention: BinRetention,
+    openRetention: () -> Unit,
+    change: (Appearance) -> Unit
+) {
     Hero("Preferences", "Settings", "Choose how RailExpert looks on this device.")
     Panel {
         Section("Appearance")
@@ -448,5 +501,6 @@ private fun SettingsScreen(appearance: Appearance, change: (Appearance) -> Unit)
             change(Appearance.entries.first { it.label == label })
         }
     }
+    BinRetentionCard(retention, openRetention)
     Panel { InfoRow("Mock data", "Searches and results are simulated on this device.") }
 }

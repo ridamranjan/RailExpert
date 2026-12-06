@@ -8,7 +8,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
-internal enum class PnrLocation { ACTIVE, ARCHIVE, BIN }
+internal enum class PnrLocation { ACTIVE, BIN }
 internal enum class JourneyPhase(val title: String) {
     ONGOING("Ongoing journeys"), UPCOMING("Upcoming journeys"), PAST("Past journeys")
 }
@@ -59,7 +59,11 @@ internal class MockPnrStore(context: Context, private val now: () -> Long = Syst
         return if (parts.size == 2) {
             MockReservation(pnr, checkedAt, revision)
         } else {
-            val location = PnrLocation.entries.find { it.name == parts.getOrNull(2) } ?: return null
+            val location = when (parts.getOrNull(2)) {
+                "ACTIVE", "ARCHIVE" -> PnrLocation.ACTIVE
+                "BIN" -> PnrLocation.BIN
+                else -> return null
+            }
             val binnedAt = parts.getOrNull(3)?.toLongOrNull() ?: return null
             val firstCheckedAt = parts.getOrNull(4)?.toLongOrNull() ?: checkedAt
             MockReservation(pnr, checkedAt, revision, location, binnedAt, firstCheckedAt)
@@ -72,13 +76,6 @@ internal class MockPnrStore(context: Context, private val now: () -> Long = Syst
         val saved = find(pnr) ?: return
         if (saved.location == PnrLocation.ACTIVE) {
             save(saved.copy(checkedAt = now(), revision = saved.revision + 1))
-        }
-    }
-
-    fun archive(pnr: String) {
-        val saved = find(pnr) ?: return
-        if (saved.location == PnrLocation.ACTIVE && now() < saved.arrival.toInstant().toEpochMilli()) {
-            save(saved.copy(location = PnrLocation.ARCHIVE))
         }
     }
 
@@ -99,13 +96,15 @@ internal class MockPnrStore(context: Context, private val now: () -> Long = Syst
         edit.apply()
     }
 
-    fun expireBin() {
-        val cutoff = now() - TimeUnit.DAYS.toMillis(30)
+    fun expireBin(retention: BinRetention): Boolean {
+        val days = retention.days ?: return false
+        val cutoff = now() - TimeUnit.DAYS.toMillis(days.toLong())
         val expired = all().filter { it.location == PnrLocation.BIN && it.binnedAt <= cutoff }
-        if (expired.isEmpty()) return
+        if (expired.isEmpty()) return false
         val edit = preferences.edit()
         expired.forEach { edit.remove(it.pnr) }
         edit.apply()
+        return true
     }
 
     private fun save(reservation: MockReservation): MockReservation {

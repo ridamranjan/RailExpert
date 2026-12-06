@@ -9,19 +9,25 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import kotlinx.coroutines.delay
 
 private const val SamplePnr = "0123456789"
 
 @Composable
-internal fun PnrScreen(scroll: ScrollState) {
+internal fun PnrScreen(
+    scroll: ScrollState,
+    showBin: Boolean,
+    setShowBin: (Boolean) -> Unit,
+    retention: BinRetention,
+    binRevision: Int,
+    openRetention: () -> Unit
+) {
     val context = LocalContext.current
     val store = remember(context) { MockPnrStore(context) }
     val focus = LocalFocusManager.current
     var saved by remember(store) { mutableStateOf(store.all()) }
     var entered by rememberSaveable { mutableStateOf("") }
     var adding by rememberSaveable { mutableStateOf(false) }
-    var location by rememberSaveable { mutableStateOf(PnrLocation.ACTIVE) }
+    val location = if (showBin) PnrLocation.BIN else PnrLocation.ACTIVE
     var openPnr by rememberSaveable { mutableStateOf<String?>(null) }
     var addError by rememberSaveable { mutableStateOf<String?>(null) }
     var validationError by rememberSaveable { mutableStateOf(false) }
@@ -30,13 +36,7 @@ internal fun PnrScreen(scroll: ScrollState) {
     val details = saved.firstOrNull { it.pnr == openPnr && it.location == PnrLocation.ACTIVE }
 
     LaunchedEffect(adding, openPnr, location) { scroll.scrollTo(0) }
-    LaunchedEffect(store) {
-        while (true) {
-            store.expireBin()
-            saved = store.all()
-            delay(60_000)
-        }
-    }
+    LaunchedEffect(store, binRevision) { saved = store.all() }
 
     fun closeAdd() {
         adding = false
@@ -49,7 +49,7 @@ internal fun PnrScreen(scroll: ScrollState) {
         when {
             adding -> closeAdd()
             details != null -> openPnr = null
-            else -> location = PnrLocation.ACTIVE
+            else -> setShowBin(false)
         }
     }
 
@@ -58,8 +58,7 @@ internal fun PnrScreen(scroll: ScrollState) {
         if (validationError) return
         val result = store.check(pnr)
         if (result.location != PnrLocation.ACTIVE) {
-            val place = if (result.location == PnrLocation.ARCHIVE) "Archive" else "Bin"
-            addError = "This PNR is in $place. Recover it before opening details."
+            addError = "This PNR is in the Bin. Recover it before opening details."
             return
         }
         saved = store.all()
@@ -70,13 +69,9 @@ internal fun PnrScreen(scroll: ScrollState) {
 
     fun perform(action: PnrAction, reservation: MockReservation) {
         when (action) {
-            PnrAction.ARCHIVE -> {
-                store.archive(reservation.pnr)
-                openPnr = null
-            }
             PnrAction.RECOVER -> {
                 store.recover(reservation.pnr)
-                location = PnrLocation.ACTIVE
+                setShowBin(false)
             }
             PnrAction.DELETE -> pendingDelete = reservation.pnr
             PnrAction.REFRESH -> store.refresh(reservation.pnr)
@@ -105,7 +100,9 @@ internal fun PnrScreen(scroll: ScrollState) {
             location = location,
             onAdd = { adding = true },
             onOpen = { openPnr = it },
-            onNavigate = { location = it },
+            onNavigate = { setShowBin(it == PnrLocation.BIN) },
+            retention = retention,
+            openRetention = openRetention,
             onAction = ::perform,
             onClearBin = { clearingBin = true }
         )

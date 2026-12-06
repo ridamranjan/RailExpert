@@ -23,7 +23,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 internal enum class PnrAction(val label: String) {
-    ADD("Add PNR"), COPY("Copy PNR"), ARCHIVE("Archive PNR"), DELETE("Delete PNR"),
+    ADD("Add PNR"), COPY("Copy PNR"), BIN("Bin"), DELETE("Delete PNR"),
     REFRESH("Refresh status"), RECOVER("Recover PNR")
 }
 
@@ -55,10 +55,12 @@ internal fun PnrActionGlyph(action: PnrAction) {
                 line(4, 16, 4, 4)
                 line(4, 4, 16, 4)
             }
-            PnrAction.ARCHIVE -> {
-                box(3, 4, 18, 5)
-                box(5, 9, 14, 11)
-                line(10, 13, 14, 13)
+            PnrAction.BIN -> {
+                box(5, 8, 14, 12)
+                line(3, 8, 21, 8)
+                line(9, 5, 15, 5)
+                line(10, 11, 10, 17)
+                line(14, 11, 14, 17)
             }
             PnrAction.DELETE -> {
                 line(4, 7, 20, 7)

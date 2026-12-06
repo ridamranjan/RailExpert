@@ -29,59 +29,78 @@ class MockWorkflowsTest {
         compose.onNodeWithText("Enter all 10 digits.").assertIsDisplayed()
         compose.onNodeWithText("PNR number").performTextInput(sample)
         compose.onNodeWithText("Check PNR status").performScrollTo().performClick()
-        compose.onNodeWithText("Initial check").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Booked: RAC 2 · Now RAC 2").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Last successful PNR check · Initial check").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Current status: RAC 2").performScrollTo().assertIsDisplayed()
 
         compose.onNodeWithText("←  Saved PNRs").performScrollTo().performClick()
-        val savedRow = compose.onNodeWithText("PNR $sample")
+        val savedRow = compose.onNodeWithText(sample)
         savedRow.performScrollTo().performClick()
-        compose.onNodeWithText("Initial check").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Last successful PNR check · Initial check").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Refresh status").performScrollTo().performClick()
-        compose.onNodeWithText("Refreshed once").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Booked: RAC 2 · Now B2, berth 35").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Last successful PNR check · Refreshed once").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Current status: CNF · B2 · 35").performScrollTo().assertIsDisplayed()
 
         compose.activityRule.scenario.recreate()
-        compose.onNodeWithText("Refreshed once").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Last successful PNR check · Refreshed once").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("←  Saved PNRs").performScrollTo().performClick()
         compose.onNodeWithContentDescription("Add PNR").performClick()
         compose.onNodeWithText("PNR number").performTextInput(sample)
         compose.onNodeWithText("Check PNR status").performScrollTo().performClick()
-        compose.onNodeWithText("Refreshed once").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Last successful PNR check · Refreshed once").performScrollTo().assertIsDisplayed()
     }
 
     @Test
-    fun pnrArchiveAndBinRecoverAndPermanentlyDelete() {
+    fun pnrShowsFullNumberAndSupportsBinRecoveryAndDeletion() {
         val sample = "0" + kotlin.random.Random.nextInt(100_000_000, 1_000_000_000)
-        val label = "PNR $sample"
-        val card = hasText(label) and hasClickAction()
+        val card = hasText(sample) and hasClickAction()
+        compose.onNodeWithText("PNR Check").assertIsDisplayed()
+        compose.onNodeWithText("Archive").assertDoesNotExist()
         compose.onNodeWithContentDescription("Add PNR").performClick()
         compose.onNodeWithText("PNR number").performTextInput(sample)
         compose.onNodeWithText("Check PNR status").performScrollTo().performClick()
-        compose.onNodeWithText(label).assertIsDisplayed()
+        compose.onNodeWithText(sample).assertIsDisplayed()
         compose.onNodeWithContentDescription("Copy PNR").performClick()
         compose.runOnIdle {
             val clipboard = compose.activity.getSystemService(android.content.ClipboardManager::class.java)
             org.junit.Assert.assertEquals(sample, clipboard.primaryClip?.getItemAt(0)?.text?.toString())
         }
-        compose.onNodeWithContentDescription("Archive PNR").performClick()
-
-        compose.onNodeWithText(label).assertDoesNotExist()
-        compose.onNodeWithText("Archive").performClick()
-        compose.onNodeWithText(label).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithContentDescription("Recover PNR").performScrollTo().performClick()
-        compose.onNode(hasContentDescription("Delete PNR") and hasAnyAncestor(card)).performScrollTo().performClick()
-        compose.onNodeWithText("Cancel").performClick()
-        compose.onNodeWithText(label).assertIsDisplayed()
-
-        compose.onNode(card).performClick()
+        compose.onNodeWithContentDescription("Archive PNR").assertDoesNotExist()
         compose.onNodeWithContentDescription("Delete PNR").performClick()
         compose.onNodeWithText("Move to Bin").performClick()
-        compose.onNodeWithText(label).assertDoesNotExist()
-        compose.onNodeWithText("Bin").performClick()
-        compose.onNodeWithText(label).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(sample).assertDoesNotExist()
+
+        compose.onNodeWithContentDescription("Bin").performClick()
+        compose.onNodeWithText("Train Track").assertDoesNotExist()
+        compose.onNodeWithText("Bin retention settings").performClick()
+        compose.onNodeWithText("Never automatically delete").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText(sample).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Recover PNR").performScrollTo().performClick()
+        compose.onNodeWithText(sample).performScrollTo().assertIsDisplayed()
+
+        compose.onNode(hasContentDescription("Delete PNR") and hasAnyAncestor(card)).performScrollTo().performClick()
+        compose.onNodeWithText("Move to Bin").performClick()
+        compose.onNodeWithContentDescription("Bin").performClick()
+        compose.onNodeWithText(sample).performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Delete PNR").performScrollTo().performClick()
         compose.onNodeWithText("Delete permanently").performClick()
-        compose.onNodeWithText("The Bin is empty.").assertIsDisplayed()
+        compose.onNodeWithText(sample).assertDoesNotExist()
+    }
+
+    @Test
+    fun retentionOptionsPersistAndShorteningRequiresConfirmation() {
+        compose.onNodeWithText("Settings").performClick()
+        compose.onNodeWithText("Change retention").performScrollTo().performClick()
+        compose.onNodeWithText("Never automatically delete").performScrollTo().performClick()
+        compose.onNodeWithText("Save").performClick()
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("Never automatically delete").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Change retention").performScrollTo().performClick()
+        compose.onNodeWithText("30 days (Default)").performScrollTo().performClick()
+        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithText("Shorten Bin retention?").assertIsDisplayed()
+        compose.onNodeWithText("Confirm change").performClick()
+        compose.onNodeWithText("30 days (Default)").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -115,6 +134,6 @@ class MockWorkflowsTest {
         compose.onNodeWithText("Dark").performClick()
         compose.onNodeWithText("System").performClick()
         compose.onNodeWithText("Home").performClick()
-        compose.onNodeWithText("PNR").assertIsDisplayed()
+        compose.onNodeWithText("Train Track").assertIsDisplayed()
     }
 }
