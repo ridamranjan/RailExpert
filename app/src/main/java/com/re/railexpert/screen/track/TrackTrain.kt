@@ -28,7 +28,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.re.railexpert.BackBubble
 import com.re.railexpert.data.station.StationCatalog
-import com.re.railexpert.data.station.StationEntry
 import com.re.railexpert.data.train.TrainCatalog
 import com.re.railexpert.data.train.TrainEntry
 import kotlinx.coroutines.Dispatchers
@@ -91,7 +90,7 @@ private fun TrackDirectoryScreen(catalogs: TrackCatalogs, onSubscreen: (Boolean,
     when {
         train != null -> key(train.number) { TrackRunScreen(train, onBack = ::goBack) }
         directoryTrain != null -> TrainDirectoryDetails(directoryTrain, ::goBack)
-        from != null && to != null -> TrackPairScreen(from, to, onBack = ::goBack) { open(it.number) }
+        from != null && to != null -> StationPairResults(from, to, onBack = ::goBack) { open(it.number) }
         else -> pages.SaveableStateProvider("search") {
             TrackSearchScreen(
                 catalogs = catalogs,
@@ -269,36 +268,6 @@ private fun TrackSuggestions(labels: List<String>, emptyMessage: String, select:
             if (index > 0) HorizontalDivider()
             Text(label, Modifier.fillMaxWidth().clickable { select(index) }.padding(vertical = 9.dp),
                 style = MaterialTheme.typography.bodyMedium)
-        }
-    }
-}
-
-@Composable
-private fun TrackPairScreen(from: StationEntry, to: StationEntry, onBack: () -> Unit, open: (SampleTrain) -> Unit) {
-    val matches = trackTrains.filter { it.serves(from.canonicalCode, to.canonicalCode) }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(
-            Modifier.widthIn(max = 620.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            BackBubble("Search", onBack)
-            Text("${from.code} → ${to.code}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text("${from.name} to ${to.name} · Sample services", style = MaterialTheme.typography.bodyMedium)
-            if (matches.isEmpty()) TrackPanel { Text("No sample trains serve this station pair in that direction.") }
-            matches.forEach { train ->
-                val start = train.route.first { it.station.canonicalCode == from.canonicalCode }
-                val end = train.route.first { it.station.canonicalCode == to.canonicalCode }
-                Card(onClick = { open(train) }, modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(train.label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        HorizontalDivider()
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Departs ${start.departure ?: "—"}")
-                            Text("Arrives ${end.arrival ?: "—"}")
-                        }
-                    }
-                }
-            }
         }
     }
 }

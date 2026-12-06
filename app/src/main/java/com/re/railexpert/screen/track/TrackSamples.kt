@@ -12,13 +12,18 @@ internal data class TrackStop(
     val distance: Int = 0
 )
 
-internal data class SampleTrain(val number: String, val name: String, val route: List<TrackStop>) {
+internal data class SampleTrain(
+    val number: String,
+    val name: String,
+    val route: List<TrackStop>,
+    val serviceType: String = "Express"
+) {
     val label get() = "$number · $name"
 
-    fun serves(from: String, to: String): Boolean {
-        val start = route.indexOfFirst { it.station.canonicalCode == from && !it.intermediate }
-        val end = route.indexOfFirst { it.station.canonicalCode == to && !it.intermediate }
-        return start >= 0 && end > start
+    fun segment(from: StationEntry, to: StationEntry): Pair<TrackStop, TrackStop>? {
+        val start = route.indexOfFirst { it.station.canonicalCode == from.canonicalCode && !it.intermediate }
+        val end = route.indexOfFirst { it.station.canonicalCode == to.canonicalCode && !it.intermediate }
+        return if (start >= 0 && end > start) route[start] to route[end] else null
     }
 }
 
@@ -60,13 +65,13 @@ internal val trackTrains = listOf(
         TrackStop(brahmapur, "23:20", "23:25", distance = 610),
         TrackStop(visakhapatnam, "03:15", "03:35", day = 2, distance = 882),
         TrackStop(vijayawada, "08:55", null, day = 2, distance = 1231)
-    )),
+    ), serviceType = "Superfast"),
     SampleTrain("12002", "Shatabdi Express", listOf(
         TrackStop(newDelhi, null, "06:00", platform = "1"),
         TrackStop(StationEntry("TKJ", "Tilak Bridge"), "06:07", "06:07", intermediate = true, distance = 4),
         TrackStop(agra, "07:50", "07:55", platform = "2", distance = 195),
         TrackStop(gwalior, "09:13", null, platform = "1", distance = 313)
-    )),
+    ), serviceType = "Shatabdi"),
     SampleTrain("11019", "Konark Express", listOf(
         TrackStop(mumbai, null, "14:00", platform = "10"),
         TrackStop(vijayawada, "11:40", "11:55", day = 2, distance = 1146),

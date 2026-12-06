@@ -208,7 +208,12 @@ class MockWorkflowsTest {
         compose.onNodeWithText("From station").assertTextContains("BBS")
         compose.onNodeWithText("Show Trains →").performClick()
         compose.onNodeWithText("BBS → KUR").assertIsDisplayed()
-        compose.onNodeWithText("11020 · Konark Express").performClick()
+        val konark = compose.onNode(
+            hasText("Konark Express") and hasText("Train 11020 · Express · 25m") and
+                hasText("Departs") and hasText("15:20") and hasText("Bhubaneswar (BBS)") and
+                hasText("Arrives") and hasText("15:45") and hasText("Khurda Road Jn (KUR)")
+        )
+        konark.assertIsDisplayed().performClick()
         compose.onNodeWithText("Train 11020").assertIsDisplayed()
         compose.onNodeWithText("Bhubaneswar").performClick()
         compose.onNodeWithText("Following intermediate stations").assertIsDisplayed()

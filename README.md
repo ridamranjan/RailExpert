@@ -5,7 +5,7 @@ RailExpert is a Kotlin and Jetpack Compose Android app for railway enquiries. Th
 | Destination | What to try |
 | --- | --- |
 | Home → PNR | See saved journey cards first. Tap the plus in the compact header to open Add PNR, enter ten digits or try a sample. If the clipboard contains a ten-digit number, the empty field types it in without submitting. A successful check saves the journey and opens details. Copy the full PNR, refresh it, or delete it. Open the Bin from the red icon in the center of the PNR header. Recover or permanently delete binned records, or use the gear to jump to retention in Settings. |
-| Home → Track Train | Search by station pair or train with offline suggestions, reuse starter or recent searches, and open the 2D timeline or offline geographic map. Switch between simulated NTES, GPS, and Cell Tower modes. |
+| Home → Track Train | Search by station pair or train with offline suggestions, reuse starter or recent searches, compare departure and arrival cards, and open the 2D timeline or offline geographic map. Switch between simulated NTES, GPS, and Cell Tower modes. |
 | Home → Seat Availability | Choose a route, boarding date, class, and quota to show sample availability and fare. |
 | Other → Station Master | Search sample stations and switch between the live board and amenities. |
 | Other → Train disruptions | Filter sample cancellations, diversions, and reschedules by category or train. |
