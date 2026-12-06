@@ -3,6 +3,8 @@ package com.re.railexpert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -27,15 +29,15 @@ class MockWorkflowsTest {
         compose.onNodeWithText("Enter all 10 digits.").assertIsDisplayed()
         compose.onNodeWithText("PNR number").performTextInput(sample)
         compose.onNodeWithText("Check PNR status").performScrollTo().performClick()
-        compose.onNodeWithText("Initial check").assertIsDisplayed()
+        compose.onNodeWithText("Initial check").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Booked: RAC 2 · Now RAC 2").performScrollTo().assertIsDisplayed()
 
         compose.onNodeWithText("←  Saved PNRs").performScrollTo().performClick()
-        val savedRow = compose.onNodeWithText("PNR ••••••${sample.takeLast(4)}")
+        val savedRow = compose.onNodeWithText("PNR $sample")
         savedRow.performScrollTo().performClick()
-        compose.onNodeWithText("Initial check").assertIsDisplayed()
-        compose.onNodeWithText("Refresh status").performClick()
-        compose.onNodeWithText("Refreshed once").assertIsDisplayed()
+        compose.onNodeWithText("Initial check").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Refresh status").performScrollTo().performClick()
+        compose.onNodeWithText("Refreshed once").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Booked: RAC 2 · Now B2, berth 35").performScrollTo().assertIsDisplayed()
 
         compose.activityRule.scenario.recreate()
@@ -44,7 +46,42 @@ class MockWorkflowsTest {
         compose.onNodeWithContentDescription("Add PNR").performClick()
         compose.onNodeWithText("PNR number").performTextInput(sample)
         compose.onNodeWithText("Check PNR status").performScrollTo().performClick()
-        compose.onNodeWithText("Refreshed once").assertIsDisplayed()
+        compose.onNodeWithText("Refreshed once").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun pnrArchiveAndBinRecoverAndPermanentlyDelete() {
+        val sample = "0" + kotlin.random.Random.nextInt(100_000_000, 1_000_000_000)
+        val label = "PNR $sample"
+        val card = hasText(label) and hasClickAction()
+        compose.onNodeWithContentDescription("Add PNR").performClick()
+        compose.onNodeWithText("PNR number").performTextInput(sample)
+        compose.onNodeWithText("Check PNR status").performScrollTo().performClick()
+        compose.onNodeWithText(label).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Copy PNR").performClick()
+        compose.runOnIdle {
+            val clipboard = compose.activity.getSystemService(android.content.ClipboardManager::class.java)
+            org.junit.Assert.assertEquals(sample, clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+        }
+        compose.onNodeWithContentDescription("Archive PNR").performClick()
+
+        compose.onNodeWithText(label).assertDoesNotExist()
+        compose.onNodeWithText("Archive").performClick()
+        compose.onNodeWithText(label).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Recover PNR").performScrollTo().performClick()
+        compose.onNode(hasContentDescription("Delete PNR") and hasAnyAncestor(card)).performScrollTo().performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText(label).assertIsDisplayed()
+
+        compose.onNode(card).performClick()
+        compose.onNodeWithContentDescription("Delete PNR").performClick()
+        compose.onNodeWithText("Move to Bin").performClick()
+        compose.onNodeWithText(label).assertDoesNotExist()
+        compose.onNodeWithText("Bin").performClick()
+        compose.onNodeWithText(label).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Delete PNR").performScrollTo().performClick()
+        compose.onNodeWithText("Delete permanently").performClick()
+        compose.onNodeWithText("The Bin is empty.").assertIsDisplayed()
     }
 
     @Test
