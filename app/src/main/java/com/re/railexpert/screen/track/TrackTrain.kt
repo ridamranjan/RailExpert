@@ -3,6 +3,7 @@ package com.re.railexpert.screen.track
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -15,9 +16,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.re.railexpert.BackBubble
+import com.re.railexpert.R
 import com.re.railexpert.screen.common.RailSuggestion
 import com.re.railexpert.screen.common.RailSuggestionField
 import com.re.railexpert.screen.common.RecentSearchRow
@@ -137,9 +140,16 @@ private fun TrackSearchScreen(
                 shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth(),
                 border = BorderStroke(1.dp, colors.primary.copy(alpha = .24f))
             ) {
-                Column(Modifier.padding(horizontal = 15.dp, vertical = 12.dp)) {
-                    Text("Track Train", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("Offline railway directory", style = MaterialTheme.typography.labelMedium)
+                Row(
+                    Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Image(painterResource(R.drawable.railexpert_logo), null, Modifier.size(48.dp))
+                    Column {
+                        Text("Track Train", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text("Offline railway directory", style = MaterialTheme.typography.labelMedium)
+                    }
                 }
             }
 
@@ -161,24 +171,15 @@ private fun TrackSearchScreen(
                     Text("Show Trains →")
                 }
             }
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(26.dp),
-                color = colors.surface,
-                border = BorderStroke(1.dp, colors.outlineVariant)
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    RailSuggestionField(
-                        "Train name or number", query, { query = it; error = null }, "Trains",
-                        suggestions = { value -> catalogs.trains.suggest(value).map { RailSuggestion(it.number, it.name, it.label) } },
-                        modifier = Modifier.weight(1f),
-                        submit = ::searchTrain
-                    )
-                    Button(::searchTrain, enabled = query.isNotBlank()) { Text("Search") }
+            TrackPanel {
+                RailSuggestionField(
+                    "Train name or number", query, { query = it; error = null }, "Trains",
+                    suggestions = { value -> catalogs.trains.suggest(value).map { RailSuggestion(it.number, it.name, it.label) } },
+                    modifier = Modifier.fillMaxWidth(),
+                    submit = ::searchTrain
+                )
+                Button(::searchTrain, Modifier.fillMaxWidth(), enabled = query.isNotBlank()) {
+                    Text("Search")
                 }
             }
             if (history.isNotEmpty()) {

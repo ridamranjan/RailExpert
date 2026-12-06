@@ -17,13 +17,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.re.railexpert.data.station.StationCatalog
+import com.re.railexpert.screen.common.SearchGlyph
+import com.re.railexpert.screen.common.JourneyOption
 import com.re.railexpert.screen.common.StationSearchFields
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -103,9 +104,10 @@ private fun SearchTrainForm(stations: StationCatalog, open: (SeatSearch) -> Unit
                     Text("Search Train", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
             }
-            SearchFormCard(Modifier.padding(top = 5.dp)) {
+            SearchFormCard {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-                    JourneyOption("Journey date", journeyDate.format(dateFormat), Modifier.weight(1f)) {
+                    JourneyOption("Journey date", journeyDate.format(dateFormat), SearchGlyph.CALENDAR,
+                        Modifier.weight(1.15f)) {
                         focus.clearFocus()
                         DatePickerDialog(
                             context, { _, year, month, date ->
@@ -117,8 +119,16 @@ private fun SearchTrainForm(stations: StationCatalog, open: (SeatSearch) -> Unit
                     }
                     Box(Modifier.weight(1f)) {
                         var expanded by remember { mutableStateOf(false) }
-                        JourneyOption("Quota", quota.name, Modifier.fillMaxWidth()) { focus.clearFocus(); expanded = true }
-                        DropdownMenu(expanded, { expanded = false }) {
+                        JourneyOption("Quota", quota.label, SearchGlyph.QUOTA, Modifier.fillMaxWidth(),
+                            expanded = expanded) {
+                            focus.clearFocus()
+                            expanded = true
+                        }
+                        DropdownMenu(
+                            expanded = expanded, onDismissRequest = { expanded = false },
+                            shape = RoundedCornerShape(16.dp), containerColor = colors.surfaceContainerHigh,
+                            border = BorderStroke(1.dp, colors.outlineVariant)
+                        ) {
                             SeatQuota.entries.forEach { option ->
                                 DropdownMenuItem({ Text("${option.name} · ${option.label}") }, {
                                     quota = option
@@ -152,31 +162,17 @@ private fun SearchTrainForm(stations: StationCatalog, open: (SeatSearch) -> Unit
 
 @Composable
 private fun SeatMark() {
-    Surface(modifier = Modifier.size(32.dp), shape = RoundedCornerShape(9.dp), color = Color(0xFF112640)) {
+    val colors = MaterialTheme.colorScheme
+    Surface(modifier = Modifier.size(32.dp), shape = RoundedCornerShape(9.dp), color = colors.primary) {
         Box(contentAlignment = Alignment.Center) {
             Canvas(Modifier.size(22.dp)) {
                 val u = size.width / 24
-                val mint = Color(0xFF8BE5C1)
-                drawRoundRect(mint, Offset(4 * u, 3 * u), Size(7 * u, 13 * u), CornerRadius(2 * u))
-                drawRoundRect(mint, Offset(8 * u, 12 * u), Size(13 * u, 5 * u), CornerRadius(2 * u))
-                drawLine(mint, Offset(9 * u, 17 * u), Offset(9 * u, 21 * u), 1.8f * u, StrokeCap.Round)
-                drawLine(mint, Offset(18 * u, 17 * u), Offset(18 * u, 21 * u), 1.8f * u, StrokeCap.Round)
+                val ink = colors.onPrimary
+                drawRoundRect(ink, Offset(4 * u, 3 * u), Size(7 * u, 13 * u), CornerRadius(2 * u))
+                drawRoundRect(ink, Offset(8 * u, 12 * u), Size(13 * u, 5 * u), CornerRadius(2 * u))
+                drawLine(ink, Offset(9 * u, 17 * u), Offset(9 * u, 21 * u), 1.8f * u, StrokeCap.Round)
+                drawLine(ink, Offset(18 * u, 17 * u), Offset(18 * u, 21 * u), 1.8f * u, StrokeCap.Round)
             }
-        }
-    }
-}
-
-@Composable
-private fun JourneyOption(label: String, value: String, modifier: Modifier, open: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        onClick = open, modifier = modifier, shape = RoundedCornerShape(16.dp),
-        color = colors.primaryContainer, contentColor = colors.onPrimaryContainer,
-        border = BorderStroke(1.dp, colors.primary.copy(alpha = .24f))
-    ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-            Text(label, style = MaterialTheme.typography.labelMedium)
-            Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
         }
     }
 }

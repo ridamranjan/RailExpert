@@ -15,7 +15,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-internal enum class SearchGlyph { SEARCH, FILTER, SORT, HISTORY, CLOSE, NEXT, CALENDAR }
+internal enum class SearchGlyph { SEARCH, FILTER, SORT, HISTORY, CLOSE, NEXT, CALENDAR, QUOTA, SEAT, TRAIN, APPEARANCE, RESET, WARNING }
 
 @Composable
 internal fun SearchIcon(glyph: SearchGlyph, modifier: Modifier = Modifier) {
@@ -40,6 +40,36 @@ internal fun SearchIcon(glyph: SearchGlyph, modifier: Modifier = Modifier) {
             SearchGlyph.HISTORY -> { ring(12, 12, 8); line(12, 7, 12, 12); line(12, 12, 16, 14) }
             SearchGlyph.CLOSE -> { line(7, 7, 17, 17); line(7, 17, 17, 7) }
             SearchGlyph.NEXT -> { line(10, 6, 16, 12); line(16, 12, 10, 18) }
+            SearchGlyph.SEAT -> {
+                line(6, 4, 8, 15); line(8, 15, 19, 15); line(19, 15, 19, 20)
+                line(9, 15, 8, 20); line(12, 12, 19, 12)
+            }
+            SearchGlyph.TRAIN -> {
+                line(5, 5, 19, 5); line(5, 5, 5, 17); line(19, 5, 19, 17); line(5, 17, 19, 17)
+                line(5, 10, 19, 10); line(12, 5, 12, 10); line(8, 17, 6, 21); line(16, 17, 18, 21)
+                drawCircle(ink, scale, point(8, 14)); drawCircle(ink, scale, point(16, 14))
+            }
+            SearchGlyph.APPEARANCE -> {
+                ring(12, 12, 8)
+                drawArc(ink, -90f, 180f, true, point(4, 4), androidx.compose.ui.geometry.Size(16 * scale, 16 * scale))
+            }
+            SearchGlyph.WARNING -> {
+                line(12, 3, 22, 20); line(22, 20, 2, 20); line(2, 20, 12, 3)
+                line(12, 9, 12, 13); drawCircle(ink, scale, point(12, 16))
+            }
+            SearchGlyph.RESET -> {
+                drawArc(ink, -160f, 295f, false, point(4, 4), androidx.compose.ui.geometry.Size(16 * scale, 16 * scale),
+                    style = Stroke(stroke, cap = StrokeCap.Round))
+                line(4, 6, 4, 12); line(4, 12, 10, 12)
+            }
+            SearchGlyph.QUOTA -> {
+                line(3, 6, 21, 6); line(3, 18, 21, 18)
+                line(3, 6, 3, 10); line(3, 14, 3, 18)
+                line(21, 6, 21, 10); line(21, 14, 21, 18)
+                line(3, 10, 5, 11); line(5, 11, 5, 13); line(5, 13, 3, 14)
+                line(21, 10, 19, 11); line(19, 11, 19, 13); line(19, 13, 21, 14)
+                line(14, 8, 14, 10); line(14, 14, 14, 16)
+            }
             SearchGlyph.CALENDAR -> {
                 line(4, 6, 20, 6); line(20, 6, 20, 20); line(20, 20, 4, 20); line(4, 20, 4, 6)
                 line(4, 10, 20, 10); line(8, 4, 8, 8); line(16, 4, 16, 8)

@@ -30,7 +30,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.re.railexpert.ui.theme.RailExpertTheme
+import com.re.railexpert.ui.RailExpertTheme
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.LocalDate

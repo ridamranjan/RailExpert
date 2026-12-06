@@ -1,4 +1,4 @@
-package com.re.railexpert.ui.theme
+package com.re.railexpert.ui
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle

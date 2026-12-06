@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -32,6 +33,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -42,18 +45,28 @@ import kotlinx.coroutines.delay
 import com.re.railexpert.screen.pnr.BinRetention
 import com.re.railexpert.screen.common.ClockFormat
 import com.re.railexpert.screen.common.LocalClockFormat
-import com.re.railexpert.screens.settings.SettingsPage
-import com.re.railexpert.screens.settings.SettingsScreen
+import com.re.railexpert.screen.common.SearchGlyph
+import com.re.railexpert.screen.common.SearchIcon
+import com.re.railexpert.screen.settings.SettingsPage
+import com.re.railexpert.screen.settings.SettingsScreen
 import com.re.railexpert.screen.pnr.BinRetentionDialog
 import com.re.railexpert.screen.pnr.MockPnrStore
 import com.re.railexpert.screen.pnr.PnrScreen
 import com.re.railexpert.screen.track.TrackTrain
 import com.re.railexpert.screen.searchtrain.SearchTrain
 import com.re.railexpert.screen.others.home.OthersHomeScreen
-import com.re.railexpert.ui.theme.RailExpertTheme
+import com.re.railexpert.ui.BackgroundDesign
+import com.re.railexpert.ui.BackgroundMotion
+import com.re.railexpert.ui.LocalBackgroundDrift
+import com.re.railexpert.ui.RailExpertTheme
+import com.re.railexpert.ui.ThemeAppearance
+import com.re.railexpert.ui.ThemePreferences
+import com.re.railexpert.ui.appBackground
+import com.re.railexpert.ui.rememberBackgroundDrift
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(R.style.Theme_RailExpert)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent { RailExpert(lifecycle) }
@@ -62,15 +75,12 @@ class MainActivity : ComponentActivity() {
 
 private enum class Destination(val label: String) { HOME("Home"), OTHER("Other"), SETTINGS("Settings") }
 private enum class Feature(val label: String) { PNR("PNR"), TRACK("Track Train"), SEATS("Search Train") }
-private enum class Appearance(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
 
 @Composable
 private fun RailExpert(lifecycle: Lifecycle) {
     val context = LocalContext.current
     val preferences = remember(context) { context.getSharedPreferences("railexpert", Context.MODE_PRIVATE) }
-    val appearance = remember(preferences) {
-        Appearance.entries.find { it.name == preferences.getString("appearance", null) } ?: Appearance.SYSTEM
-    }
+    var theme by remember(preferences) { mutableStateOf(ThemePreferences.load(preferences)) }
     var clockFormat by remember(preferences) {
         mutableStateOf(ClockFormat.entries.find { it.name == preferences.getString("clock_format", null) } ?: ClockFormat.HOUR_24)
     }
@@ -98,13 +108,16 @@ private fun RailExpert(lifecycle: Lifecycle) {
     }
     val pageState = rememberSaveableStateHolder()
     val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val darkTheme = if (theme.appearance == ThemeAppearance.SYSTEM) systemDark else theme.appearance.dark
     val fullTrackScreen = destination == Destination.HOME && feature == Feature.TRACK && trackSubscreen
     val fullSearchScreen = destination == Destination.HOME && feature == Feature.SEATS && seatResults
     SideEffect {
         val window = (context as? Activity)?.window
         if (window != null) {
-            WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars =
-                !systemDark && !(fullTrackScreen && trackRun)
+            val bars = WindowCompat.getInsetsController(window, window.decorView)
+            val lightBars = !darkTheme && !(fullTrackScreen && trackRun)
+            bars.isAppearanceLightStatusBars = lightBars
+            bars.isAppearanceLightNavigationBars = lightBars
         }
     }
 
@@ -113,13 +126,24 @@ private fun RailExpert(lifecycle: Lifecycle) {
         fromBin = false
     }
 
-    RailExpertTheme(darkTheme = appearance == Appearance.DARK || appearance == Appearance.SYSTEM && systemDark) {
-        CompositionLocalProvider(LocalClockFormat provides clockFormat) {
+    val lifecycleState by lifecycle.currentStateFlow.collectAsState()
+    val animated = theme.motion == BackgroundMotion.ANIMATED
+    val drift = if (animated && theme.design != BackgroundDesign.NONE &&
+        lifecycleState.isAtLeast(Lifecycle.State.STARTED) && !(fullTrackScreen && trackRun)
+    ) rememberBackgroundDrift() else null
+
+    RailExpertTheme(darkTheme = darkTheme, preferences = theme) {
+        CompositionLocalProvider(
+            LocalClockFormat provides clockFormat,
+            LocalBackgroundDrift provides drift
+        ) {
             Scaffold(
-                containerColor = MaterialTheme.colorScheme.background,
+                modifier = Modifier.appBackground(theme.background, MaterialTheme.colorScheme, theme.design, drift = drift),
+                containerColor = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onBackground,
                 topBar = {
                     if (destination == Destination.HOME && !fullTrackScreen && !fullSearchScreen && !(feature == Feature.PNR && (showBin || addingPnr || openedPnr != null))) {
-                        Surface(color = MaterialTheme.colorScheme.background) {
+                        Surface(color = Color.Transparent) {
                             Row(
                                 Modifier.statusBarsPadding().fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp)
                                     .clip(RoundedCornerShape(26.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
@@ -191,13 +215,25 @@ private fun RailExpert(lifecycle: Lifecycle) {
                         }
                         if (screen == "settings") {
                             SettingsScreen(
-                                page = settingsPage, navigate = { settingsPage = it }, appearance = appearance.label,
+                                page = settingsPage, navigate = { settingsPage = it },
+                                theme = theme, changeTheme = {
+                                    it.save(preferences)
+                                    theme = it
+                                },
                                 clockFormat = clockFormat, changeClock = {
                                     clockFormat = it
                                     preferences.edit().putString("clock_format", it.name).apply()
                                 },
                                 retention = retention, highlightRetention = fromBin,
-                                openRetention = { showRetention = true }
+                                openRetention = { showRetention = true },
+                                openBin = {
+                                    feature = Feature.PNR
+                                    addingPnr = false
+                                    openedPnr = null
+                                    showBin = true
+                                    fromBin = false
+                                    destination = Destination.HOME
+                                }
                             )
                             return@SaveableStateProvider
                         }
@@ -226,6 +262,27 @@ private fun RailExpert(lifecycle: Lifecycle) {
                                     }
                                 )
                             }
+                        }
+                    }
+                }
+                if (animated && !(fullTrackScreen && trackRun)) {
+                    Box(
+                        Modifier.fillMaxSize().padding(insets).padding(end = 8.dp, bottom = 8.dp),
+                        contentAlignment = Alignment.BottomEnd
+                    ) {
+                        val colors = MaterialTheme.colorScheme
+                        Surface(
+                            shape = CircleShape,
+                            color = colors.surfaceContainerHigh,
+                            contentColor = colors.onSurfaceVariant,
+                            border = BorderStroke(1.dp, colors.outlineVariant)
+                        ) {
+                            Box(
+                                Modifier.size(27.dp).semantics {
+                                    contentDescription = "Animated backgrounds may use more battery"
+                                },
+                                contentAlignment = Alignment.Center
+                            ) { SearchIcon(SearchGlyph.WARNING, Modifier.size(16.dp)) }
                         }
                     }
                 }
@@ -277,29 +334,26 @@ private fun NavIcon(destination: Destination) {
     }
 }
 
-private val HeroColor = Color(0xFF163D33)
-private val HeroText = Color(0xFFF3F7E9)
-private val HeroMuted = Color(0xFFBFD9C8)
-
 @Composable
 internal fun Hero(category: String, title: String, description: String) {
+    val colors = MaterialTheme.colorScheme
     Box(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(HeroColor)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(colors.primaryContainer)
     ) {
         Canvas(Modifier.matchParentSize()) {
             val origin = Offset(size.width, size.height * .16f)
             repeat(6) { index ->
-                drawArc(Color(0xFF8DD8B0).copy(alpha = .13f), 90f, 165f, false,
+                drawArc(colors.onPrimaryContainer.copy(alpha = .12f), 90f, 165f, false,
                     topLeft = origin - Offset(32.dp.toPx() + index * 13.dp.toPx(), 32.dp.toPx() + index * 13.dp.toPx()),
                     size = Size(64.dp.toPx() + index * 26.dp.toPx(), 64.dp.toPx() + index * 26.dp.toPx()),
                     style = Stroke(1.dp.toPx()))
             }
         }
         Column(Modifier.padding(horizontal = 21.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(category.uppercase(), color = HeroMuted, fontSize = 11.sp, letterSpacing = 1.7.sp, fontWeight = FontWeight.Bold)
-            Text(title, color = HeroText, fontSize = 32.sp, lineHeight = 35.sp, letterSpacing = (-1.2).sp,
+            Text(category.uppercase(), color = colors.onPrimaryContainer, fontSize = 11.sp, letterSpacing = 1.7.sp, fontWeight = FontWeight.Bold)
+            Text(title, color = colors.onPrimaryContainer, fontSize = 32.sp, lineHeight = 35.sp, letterSpacing = (-1.2).sp,
                 fontWeight = FontWeight.SemiBold)
-            Text(description, color = HeroMuted, style = MaterialTheme.typography.bodyMedium)
+            Text(description, color = colors.onPrimaryContainer, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
@@ -308,7 +362,8 @@ internal fun Hero(category: String, title: String, description: String) {
 internal fun Panel(content: @Composable ColumnScope.() -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(23.dp), color = MaterialTheme.colorScheme.surface
+        shape = RoundedCornerShape(23.dp), color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
     }

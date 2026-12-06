@@ -1,4 +1,4 @@
-package com.re.railexpert.screens.settings
+package com.re.railexpert.screen.settings
 
 import androidx.compose.runtime.Composable
 import com.re.railexpert.Hero

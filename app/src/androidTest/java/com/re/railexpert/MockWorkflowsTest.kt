@@ -322,6 +322,12 @@ class MockWorkflowsTest {
         compose.onNodeWithText("Arrivals").assertIsSelected()
         compose.onNodeWithText("Delayed trains only").assertIsDisplayed()
         compose.onNodeWithText("Done").performClick()
+        compose.onNodeWithContentDescription("Sort").performClick()
+        compose.onNodeWithText("Earliest arrival").assertIsSelected()
+        compose.onNodeWithText("Longest delay").performClick()
+        compose.onNodeWithContentDescription("Sort").performClick()
+        compose.onNodeWithText("Longest delay").assertIsSelected()
+        androidx.test.espresso.Espresso.pressBack()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("Recent searches").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
@@ -347,6 +353,9 @@ class MockWorkflowsTest {
         compose.onNodeWithText("Diverted").performClick()
         androidx.test.espresso.Espresso.pressBack()
         compose.onNodeWithText("12841 · Coromandel Express").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Sort").performClick()
+        compose.onNodeWithText("Latest reports").assertIsSelected()
+        compose.onNodeWithText("Train number").performClick()
         compose.onNodeWithText("11020 · Konark Express").performScrollTo().performClick()
         compose.onNodeWithText("The sample departure from Bhubaneswar is cancelled for the entire route.")
             .performScrollTo().assertIsDisplayed()
@@ -366,12 +375,22 @@ class MockWorkflowsTest {
         androidx.test.espresso.Espresso.pressBack()
         enterRailSuggestion("From station", "BBS", "Bhubaneswar (BBS)")
         enterRailSuggestion("To station", "KUR", "Khurda Road Jn (KUR)")
-        compose.onNodeWithText("3E").performScrollTo().performClick()
+        compose.onNodeWithText("Travel class").performScrollTo().performClick()
+        compose.onNodeWithText("3E").performClick()
+        compose.onNodeWithText("Quota").performScrollTo().performClick()
         compose.onNodeWithText("Ladies (LD)").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Lower Berth / Senior Citizen (SS)").performScrollTo().performClick()
         compose.onNodeWithText("Calculate fare").performScrollTo().performClick()
+        compose.onNodeWithText("Fare estimate").assertIsDisplayed()
+        compose.onNodeWithText("Train number").assertDoesNotExist()
         compose.onNodeWithText("3E · Lower Berth / Senior Citizen", substring = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Estimated total").performScrollTo().assertIsDisplayed()
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("Calculate another fare").performScrollTo().performClick()
+        compose.onNodeWithText("Train number").assertTextContains("11020")
+        compose.onNodeWithText("Calculate fare").performScrollTo().performClick()
+        androidx.test.espresso.Espresso.pressBack()
+        compose.onNodeWithText("Fare Price Calculator").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
 
         compose.onNodeWithTag("Other tools").performScrollToNode(hasText("Train Delays"))
@@ -388,10 +407,55 @@ class MockWorkflowsTest {
     }
 
     @Test
-    fun settingsThemePreviewAndSupportStayLocalAndClockFormatsChange() {
+    fun backgroundMotionRequiresConfirmationAndPersists() {
+        val preferences = compose.activity.getSharedPreferences("railexpert", 0)
+        val motionKey = "theme_background_motion"
+        val designKey = "theme_background_design"
+        val previousMotion = preferences.getString(motionKey, null)
+        val previousDesign = preferences.getString(designKey, null)
+        val warning = compose.onNodeWithContentDescription("Animated backgrounds may use more battery")
+        try {
+            compose.runOnIdle { preferences.edit().remove(motionKey).putString(designKey, "WAVES").commit() }
+            compose.activityRule.scenario.recreate()
+            compose.onNodeWithText("Settings").performClick()
+            compose.onNodeWithText("App Theme").performScrollTo().performClick()
+            val motion = compose.onNodeWithText("Background Motion")
+            motion.performScrollTo().assertTextContains("Static")
+            warning.assertDoesNotExist()
+
+            motion.performClick()
+            compose.onNodeWithText("Animated").performClick()
+            compose.onNodeWithText("Enable animated backgrounds?").assertIsDisplayed()
+            compose.onNodeWithText("Cancel").performClick()
+            motion.performScrollTo().assertTextContains("Static")
+            warning.assertDoesNotExist()
+
+            motion.performClick()
+            compose.onNodeWithText("Animated").performClick()
+            compose.onNodeWithText("Enable animation").performClick()
+            motion.performScrollTo().assertTextContains("Animated")
+            warning.assertIsDisplayed()
+            compose.activityRule.scenario.recreate()
+            motion.performScrollTo().assertTextContains("Animated")
+            warning.assertIsDisplayed()
+
+            motion.performClick()
+            compose.onNodeWithText("Static").performClick()
+            motion.performScrollTo().assertTextContains("Static")
+            warning.assertDoesNotExist()
+        } finally {
+            compose.runOnIdle {
+                preferences.edit().putString(motionKey, previousMotion).putString(designKey, previousDesign).commit()
+            }
+        }
+    }
+
+    @Test
+    fun settingsThemePersistsAndClockFormatsChange() {
         val preferences = compose.activity.getSharedPreferences("railexpert", 0)
         val previousClock = preferences.getString("clock_format", null)
-        val previousAppearance = preferences.getString("appearance", null)
+        val themeKeys = listOf("appearance", "theme_palette", "theme_background", "theme_background_design", "theme_background_motion")
+        val previousTheme = themeKeys.associateWith { preferences.getString(it, null) }
         try {
             compose.onNodeWithText("Settings").performClick()
             compose.onNodeWithText("12-hour").performScrollTo().performClick().assertIsSelected()
@@ -399,13 +463,41 @@ class MockWorkflowsTest {
 
             compose.onNodeWithText("App Theme").performScrollTo().performClick()
             compose.onNodeWithText("Live Preview").assertIsDisplayed()
-            compose.onNodeWithText("Dark").performScrollTo().performClick().assertIsSelected()
-            compose.onNodeWithText("Forest").performScrollTo().performClick()
-            compose.onNodeWithText("Gradient").performScrollTo().performClick()
-            compose.onNodeWithText("Preview · Dark · Forest · Gradient").performScrollTo().assertIsDisplayed()
+            fun choose(label: String, value: String) {
+                compose.onNodeWithText(label).performScrollTo().performClick()
+                compose.onNodeWithText(value).performScrollTo().performClick()
+                compose.onNodeWithText(label).performScrollTo().assertTextContains(value)
+            }
+            listOf("Porcelain", "Sand", "Meadow", "Blossom", "Ink", "Espresso", "Deep Sea", "Plum Night")
+                .forEach { choose("Appearance", it) }
+            listOf("Marigold", "Sapphire", "Peony", "Copper", "Moss", "Aquamarine", "Cranberry",
+                "Wisteria", "Persimmon", "Spruce", "Cerulean", "Stone")
+                .forEach { choose("Color Palette", it) }
+            listOf("Side Fade", "Diagonal Wash", "Halo", "Edge Glow", "Dusk Bands", "Soft Split")
+                .forEach { choose("Background Style", it) }
+            listOf("Herringbone", "Crosshatch", "Honeycomb", "Brickwork", "Pinstripe", "Timetable Marks",
+                "Circuit Paths", "Constellation", "Fan Arcs", "Eddies", "Scallops", "Interchange",
+                "Switchback", "Bridges", "Tunnels", "Staircase", "Ripple Rings", "Loops", "Braid", "Mosaic")
+                .forEach { choose("Background Design", it) }
+
+            compose.activityRule.scenario.recreate()
+            compose.onNodeWithText("Background Design").performScrollTo().assertTextContains("Mosaic")
+            compose.onNodeWithText("Appearance").performScrollTo().assertTextContains("Plum Night")
+            compose.onNodeWithText("Color Palette").performScrollTo().assertTextContains("Stone")
+            compose.onNodeWithText("Background Style").performScrollTo().assertTextContains("Soft Split")
+
             compose.onNodeWithText("Reset to Default").performScrollTo().performClick()
-            compose.onNodeWithText("Preview · System · Ocean · Simplified").assertIsDisplayed()
-            org.junit.Assert.assertEquals(previousAppearance, preferences.getString("appearance", null))
+            listOf("Appearance · System", "Color palette · Ocean", "Background style · Simplified", "Background design · None").forEach {
+                compose.onNodeWithText(it).assertIsDisplayed()
+            }
+            compose.onNodeWithText("Cancel").performClick()
+            compose.onNodeWithText("Background Style").performScrollTo().assertTextContains("Soft Split")
+            compose.onNodeWithText("Reset to Default").performScrollTo().performClick()
+            compose.onNodeWithText("Reset theme").performClick()
+            compose.onNodeWithText("Appearance").performScrollTo().assertTextContains("System")
+            compose.onNodeWithText("Color Palette").performScrollTo().assertTextContains("Ocean")
+            compose.onNodeWithText("Background Style").performScrollTo().assertTextContains("Simplified")
+            compose.onNodeWithText("Background Design").performScrollTo().assertTextContains("None")
 
             androidx.test.espresso.Espresso.pressBack()
             compose.onNodeWithText("Help & Support").performScrollTo().performClick()
@@ -415,12 +507,21 @@ class MockWorkflowsTest {
             }
             androidx.test.espresso.Espresso.pressBack()
             compose.onNodeWithText("Change retention").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Go to Bin").performScrollTo().performClick()
+            compose.onNodeWithText("Bin").assertIsDisplayed()
+            androidx.test.espresso.Espresso.pressBack()
+            compose.onNodeWithContentDescription("Add PNR").assertIsDisplayed()
+
 
             compose.onNodeWithText("Other").performClick()
             compose.onNodeWithText("Cancelled Ticket").performScrollTo().performClick()
             org.junit.Assert.assertTrue(compose.onAllNodes(hasText("M IST", substring = true)).fetchSemanticsNodes().isNotEmpty())
         } finally {
-            compose.runOnIdle { preferences.edit().putString("clock_format", previousClock).commit() }
+            compose.runOnIdle {
+                val editor = preferences.edit().putString("clock_format", previousClock)
+                previousTheme.forEach { (key, value) -> editor.putString(key, value) }
+                editor.commit()
+            }
         }
     }
 }

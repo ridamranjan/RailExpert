@@ -1,4 +1,4 @@
-package com.re.railexpert.ui.theme
+package com.re.railexpert.ui
 
 import androidx.compose.ui.graphics.Color
 

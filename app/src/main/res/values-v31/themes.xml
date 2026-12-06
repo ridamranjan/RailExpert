@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.RailExpert.Starting" parent="Theme.RailExpert">
+        <item name="android:windowSplashScreenBackground">@color/rail_splash_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/railexpert_logo</item>
+    </style>
+</resources>

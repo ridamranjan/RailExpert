@@ -33,6 +33,11 @@ private enum class DisruptionType(val label: String, val ink: Color) {
     DIVERTED("Diverted", Color(0xFF9A76F0)), RESCHEDULED("Rescheduled", Color(0xFF24BAA7))
 }
 
+private enum class DisruptionSort(val label: String, val detail: String) {
+    LATEST("Latest reports", "Keep the order of the disruption board"),
+    NUMBER("Train number", "Lowest train number first")
+}
+
 private data class Disruption(val number: String, val type: DisruptionType, val detail: String)
 
 private val notices = listOf(
@@ -54,7 +59,7 @@ internal fun CancelledTicketScreen(back: () -> Unit) {
     }
     var query by rememberSaveable { mutableStateOf("") }
     var selectedKinds by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
-    var sortByNumber by rememberSaveable { mutableStateOf(false) }
+    var sort by rememberSaveable { mutableStateOf(DisruptionSort.LATEST) }
     var filterMenu by remember { mutableStateOf(false) }
     var sortMenu by remember { mutableStateOf(false) }
     val matches = notices.filter { notice ->
@@ -65,7 +70,7 @@ internal fun CancelledTicketScreen(back: () -> Unit) {
         }
     }
     val filtered = matches.filter { selectedKinds.isEmpty() || it.type.name in selectedKinds }
-    val results = if (sortByNumber) filtered.sortedBy { it.number } else filtered
+    val results = if (sort == DisruptionSort.NUMBER) filtered.sortedBy { it.number } else filtered
 
     OtherScreen("Cancelled Ticket", back) { insets ->
         Box(Modifier.fillMaxSize().padding(insets)) {
@@ -90,40 +95,8 @@ internal fun CancelledTicketScreen(back: () -> Unit) {
                         }
                         Text("Service disruptions", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                         SearchToolbar(query, { query = it }, "Train name, number or station") {
-                            Box {
-                                SearchTool("Filters", SearchGlyph.FILTER, { filterMenu = true }, selectedKinds.size)
-                                DropdownMenu(filterMenu, { filterMenu = false }) {
-                                    DisruptionType.entries.forEach { type ->
-                                        val checked = type.name in selectedKinds
-                                        DropdownMenuItem(
-                                            text = { Text(type.label) },
-                                            leadingIcon = { Checkbox(checked, onCheckedChange = null) },
-                                            onClick = {
-                                                selectedKinds = ArrayList(
-                                                    if (checked) selectedKinds - type.name else selectedKinds + type.name
-                                                )
-                                            }
-                                        )
-                                    }
-                                    HorizontalDivider()
-                                    DropdownMenuItem({ Text("Clear filters") }, {
-                                        selectedKinds = arrayListOf()
-                                        filterMenu = false
-                                    })
-                                }
-                            }
-                            Box {
-                                SearchTool("Sort", SearchGlyph.SORT, { sortMenu = true })
-                                DropdownMenu(sortMenu, { sortMenu = false }) {
-                                    listOf("Latest reports", "Train number").forEachIndexed { index, option ->
-                                        val active = sortByNumber == (index == 1)
-                                        DropdownMenuItem(
-                                            text = { Text(option, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal) },
-                                            onClick = { sortByNumber = index == 1; sortMenu = false }
-                                        )
-                                    }
-                                }
-                            }
+                            SearchTool("Filters", SearchGlyph.FILTER, { filterMenu = true }, selectedKinds.size)
+                            SearchTool("Sort", SearchGlyph.SORT, { sortMenu = true })
                         }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             DisruptionCount("Total", matches.size, MaterialTheme.colorScheme.primary)
@@ -138,6 +111,23 @@ internal fun CancelledTicketScreen(back: () -> Unit) {
                 if (results.isEmpty()) item { OtherPanel { Text("No matching sample notices.") } }
                 items(results, key = Disruption::number) { notice ->
                     DisruptionCard(notice, clockDate.format(Instant.ofEpochMilli(refresh.updatedAt)))
+                }
+            }
+        }
+    }
+    if (sortMenu) {
+        ResultsSortSheet(DisruptionSort.entries, sort, DisruptionSort::label, DisruptionSort::detail,
+            close = { sortMenu = false }, select = { sort = it })
+    }
+    if (filterMenu) {
+        ResultsOptionsSheet(
+            "Disruption filters", "Choose the disruption types to show.", SearchGlyph.FILTER,
+            close = { filterMenu = false }, clearLabel = "Clear filters", clear = { selectedKinds = arrayListOf() }
+        ) {
+            DisruptionType.entries.forEach { type ->
+                val checked = type.name in selectedKinds
+                ResultsOption(type.label, checked, accent = type.ink) {
+                    selectedKinds = ArrayList(if (checked) selectedKinds - type.name else selectedKinds + type.name)
                 }
             }
         }

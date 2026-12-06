@@ -3,8 +3,6 @@ package com.re.railexpert.screen.others.upcomingtrains
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -26,8 +24,10 @@ internal fun UpcomingTrainsScreen(back: () -> Unit) {
 }
 
 private enum class Movement(val label: String) { ARRIVALS("Arrivals"), DEPARTURES("Departures") }
-private enum class BoardSort(val label: String) {
-    ARRIVAL("Earliest arrival"), DEPARTURE("Earliest departure"), DELAY("Longest delay")
+private enum class BoardSort(val label: String, val detail: String) {
+    ARRIVAL("Earliest arrival", "Scheduled arrivals first"),
+    DEPARTURE("Earliest departure", "Scheduled departures first"),
+    DELAY("Longest delay", "Most delayed trains first")
 }
 private data class BoardTrain(val number: String, val name: String, val route: String, val platform: String?,
     val arrival: String?, val departure: String?, val delay: Int)
@@ -75,14 +75,7 @@ private fun UpcomingBoard(station: StationEntry, back: () -> Unit) {
                 SearchToolbar(query, { query = it }, "Train name or number") {
                     val active = movements.size + platforms.size + if (delayedOnly) 1 else 0
                     SearchTool("Train filters", SearchGlyph.FILTER, { filtersOpen = true }, active)
-                    Box {
-                        SearchTool("Sort", SearchGlyph.SORT, { sortOpen = true })
-                        DropdownMenu(sortOpen, { sortOpen = false }) {
-                            BoardSort.entries.forEach { option ->
-                                DropdownMenuItem({ Text(option.label) }, { sort = option; sortOpen = false })
-                            }
-                        }
-                    }
+                    SearchTool("Sort", SearchGlyph.SORT, { sortOpen = true })
                 }
             }
             if (filtered.isEmpty()) item {
@@ -105,34 +98,35 @@ private fun UpcomingBoard(station: StationEntry, back: () -> Unit) {
             }
         }
     }
-    if (filtersOpen) AlertDialog(
-        onDismissRequest = { filtersOpen = false },
-        title = { Text("Train filters") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("Arrivals and departures", style = MaterialTheme.typography.titleSmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Movement.entries.forEach { option ->
-                        FilterChip(option.name in movements, {
-                            movements = ArrayList(if (option.name in movements) movements - option.name else movements + option.name)
-                        }, label = { Text(option.label) })
-                    }
-                }
-                FilterChip(delayedOnly, { delayedOnly = !delayedOnly }, label = { Text("Delayed trains only") })
-                Text("Platform", style = MaterialTheme.typography.titleSmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(platforms.isEmpty(), { platforms = arrayListOf() }, label = { Text("All platforms") })
-                    trains.mapNotNull(BoardTrain::platform).distinct().sorted().forEach { value ->
-                        FilterChip(value in platforms, {
-                            platforms = ArrayList(if (value in platforms) platforms - value else platforms + value)
-                        }, label = { Text(value) })
-                    }
+    if (sortOpen) {
+        ResultsSortSheet(BoardSort.entries, sort, BoardSort::label, BoardSort::detail,
+            close = { sortOpen = false }, select = { sort = it })
+    }
+    if (filtersOpen) {
+        ResultsOptionsSheet(
+            "Train filters", "Narrow the station board by movement, delay or platform.",
+            SearchGlyph.FILTER, close = { filtersOpen = false },
+            clear = { movements = arrayListOf(); delayedOnly = false; platforms = arrayListOf() }
+        ) {
+            Text("Arrivals and departures", style = MaterialTheme.typography.titleSmall)
+            Movement.entries.forEach { option ->
+                val checked = option.name in movements
+                ResultsOption(option.label, checked) {
+                    movements = ArrayList(if (checked) movements - option.name else movements + option.name)
                 }
             }
-        },
-        confirmButton = { Button({ filtersOpen = false }) { Text("Done") } },
-        dismissButton = { TextButton({ movements = arrayListOf(); delayedOnly = false; platforms = arrayListOf() }) { Text("Reset") } }
-    )
+            ResultsOption("Delayed trains only", delayedOnly) { delayedOnly = !delayedOnly }
+            Text("Platform", style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(platforms.isEmpty(), { platforms = arrayListOf() }, label = { Text("All platforms") })
+                trains.mapNotNull(BoardTrain::platform).distinct().sorted().forEach { value ->
+                    FilterChip(value in platforms, {
+                        platforms = ArrayList(if (value in platforms) platforms - value else platforms + value)
+                    }, label = { Text(value) })
+                }
+            }
+        }
+    }
 }
 
 @Composable
