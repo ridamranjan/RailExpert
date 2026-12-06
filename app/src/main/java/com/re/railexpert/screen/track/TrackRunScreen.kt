@@ -2,44 +2,59 @@ package com.re.railexpert.screen.track
 
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.re.railexpert.BackBubble
 import com.re.railexpert.ui.theme.RailExpertTheme
 import kotlinx.coroutines.delay
 import java.time.Instant
-import java.time.LocalTime
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val reportTime = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.of("Asia/Kolkata"))
+private val railZone = ZoneId.of("Asia/Kolkata")
+private val reportTime = DateTimeFormatter.ofPattern("HH:mm").withZone(railZone)
 
-private fun delayedSampleTime(time: String?): String =
+internal fun delayedSampleTime(time: String?): String =
     time?.let { LocalTime.parse(it).plusMinutes(12).toString() } ?: "—"
 
-private enum class PreviewMode(val label: String) { NTES("NTES"), GPS("GPS"), CELL("Cell Tower") }
+private enum class PreviewMode(val label: String, val glyph: TrackGlyph) {
+    NTES("NTES", TrackGlyph.WIFI), CELL("Cell Tower", TrackGlyph.CELL), GPS("GPS", TrackGlyph.GPS);
+    fun next(): PreviewMode = entries[(ordinal + 1) % entries.size]
+}
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TrackRunScreen(train: SampleTrain, onBack: () -> Unit) {
     var showMap by rememberSaveable { mutableStateOf(false) }
+    val views = rememberSaveableStateHolder()
     var mode by rememberSaveable { mutableStateOf(PreviewMode.NTES) }
-    var modeMenu by remember { mutableStateOf(false) }
     var pendingMode by rememberSaveable { mutableStateOf<PreviewMode?>(null) }
     var footerExpanded by rememberSaveable { mutableStateOf(false) }
     var learning by rememberSaveable { mutableStateOf(false) }
@@ -60,62 +75,68 @@ internal fun TrackRunScreen(train: SampleTrain, onBack: () -> Unit) {
     val current = train.route[currentIndex]
     val nextIndex = train.route.indices.first { it > currentIndex && !train.route[it].intermediate }
     val next = train.route[nextIndex]
-    val originDate = remember {
-        LocalDate.now(ZoneId.of("Asia/Kolkata")).format(DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH))
-    }
+    val originDate = remember { LocalDate.now(railZone).format(DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH)) }
 
     RailExpertTheme(darkTheme = true) {
         val colors = MaterialTheme.colorScheme
-        Box(Modifier.fillMaxSize().background(Color(0xFF0A110E)), contentAlignment = Alignment.TopCenter) {
-            Column(
-                Modifier.widthIn(max = 680.dp).fillMaxSize().padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    BackBubble("Back", onBack)
-                    Box(Modifier.weight(1f).padding(start = 4.dp)) {
-                        Column {
-                            Text("Train ${train.number}", style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold, color = colors.onBackground)
-                            Text(originDate, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+        Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.TopCenter) {
+            Scaffold(
+                modifier = Modifier.widthIn(max = 680.dp).fillMaxSize(),
+                containerColor = Color.Black,
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                topBar = {
+                    TopAppBar(
+                        title = {
+                            Column {
+                                Text("Train ${train.number}", Modifier.semantics { heading() })
+                                Text(originDate, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                            }
+                        },
+                        navigationIcon = {
+                            IconButton(onBack, modifier = Modifier.semantics { contentDescription = "Back" }) {
+                                TrackIcon(TrackGlyph.BACK)
+                            }
+                        },
+                        actions = {
+                            val target = mode.next()
+                            IconButton(
+                                onClick = {
+                                    if (target == PreviewMode.NTES) {
+                                        mode = target
+                                        learning = false
+                                    } else pendingMode = target
+                                },
+                                modifier = Modifier.semantics {
+                                    contentDescription = "Tracking mode: ${mode.label}. Switch to ${target.label}"
+                                }
+                            ) { TrackIcon(mode.glyph) }
+                            TextButton({ showMap = !showMap }) { Text(if (showMap) "Timeline" else "Map") }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.surface),
+                        windowInsets = WindowInsets(0, 0, 0, 0)
+                    )
+                },
+                bottomBar = {
+                    TrackRunFooter(
+                        train, current, next, mode, updateCount, reportAt, remaining, footerExpanded, learning,
+                        onExpansionChange = { footerExpanded = it }, toggleLearning = { learning = !learning },
+                        refresh = {
+                            if (remaining == 0L) {
+                                now = SystemClock.elapsedRealtime()
+                                nextRefresh = now + 60_000L
+                                updateCount++
+                                reportAt = System.currentTimeMillis()
+                            }
                         }
-                    }
-                    TextButton({ modeMenu = true }) { Text(mode.label) }
-                    TextButton({ showMap = !showMap }) { Text(if (showMap) "Timeline" else "Map") }
-                    DropdownMenu(expanded = modeMenu, onDismissRequest = { modeMenu = false }) {
-                        PreviewMode.entries.forEach { item ->
-                            DropdownMenuItem(text = { Text(item.label) }, onClick = {
-                                modeMenu = false
-                                if (item == PreviewMode.NTES) {
-                                    mode = item
-                                    learning = false
-                                } else if (item != mode) pendingMode = item
-                            })
-                        }
-                    }
+                    )
                 }
-                Text(train.name, style = MaterialTheme.typography.headlineSmall,
-                    color = colors.onBackground, fontWeight = FontWeight.Bold)
+            ) { padding ->
+                val body = Modifier.fillMaxSize().padding(padding)
                 if (showMap) {
-                    TrackRouteMap(train, currentIndex, Modifier.weight(1f))
+                    views.SaveableStateProvider("map") { TrackRouteMap(train, currentIndex, body.padding(12.dp)) }
                 } else {
-                    TrackTimeline(train, currentIndex, nextIndex, Modifier.weight(1f))
+                    views.SaveableStateProvider("timeline") { TrackTimeline(train, currentIndex, nextIndex, body) }
                 }
-                TrackFooter(
-                    train = train, current = current, next = next, mode = mode, count = updateCount, reportAt = reportAt,
-                    progress = currentIndex.toFloat() / train.route.lastIndex, remaining = remaining,
-                    expanded = footerExpanded, toggleExpanded = { footerExpanded = !footerExpanded },
-                    learning = learning, toggleLearning = { learning = !learning },
-                    refresh = {
-                        if (remaining == 0L) {
-                            now = SystemClock.elapsedRealtime()
-                            nextRefresh = now + 60_000L
-                            updateCount++
-                            reportAt = System.currentTimeMillis()
-                        }
-                    }
-                )
             }
         }
         pendingMode?.let { target ->
@@ -136,179 +157,131 @@ internal fun TrackRunScreen(train: SampleTrain, onBack: () -> Unit) {
     }
 }
 
-private data class TimelinePart(val stops: List<TrackStop>, val startIndex: Int)
-
 @Composable
-private fun TrackTimeline(train: SampleTrain, currentIndex: Int, nextIndex: Int, modifier: Modifier = Modifier) {
-    val parts = remember(train) {
-        buildList {
-            var index = 0
-            while (index < train.route.size) {
-                val first = train.route[index]
-                val stops = if (first.intermediate) train.route.drop(index)
-                    .takeWhile { it.intermediate && it.day == first.day } else listOf(first)
-                add(TimelinePart(stops, index))
-                index += stops.size
-            }
-        }
-    }
-    var expanded by rememberSaveable { mutableStateOf(intArrayOf()) }
-    var expandedStop by rememberSaveable { mutableIntStateOf(-1) }
-    val colors = MaterialTheme.colorScheme
-    Column(modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)) {
-            Text("Arrival", Modifier.weight(1f), color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
-            Text("Station", Modifier.weight(2f), color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
-            Text("Departure", Modifier.weight(1f), color = colors.onSurfaceVariant, textAlign = TextAlign.End,
-                style = MaterialTheme.typography.labelMedium)
-        }
-        LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            parts.forEachIndexed { partIndex, part ->
-                val day = part.stops.first().day
-                if (partIndex == 0 || day != parts[partIndex - 1].stops.first().day) {
-                    item(key = "day-$day") { Text("Day $day", Modifier.padding(top = 4.dp, bottom = 2.dp),
-                        style = MaterialTheme.typography.labelMedium, color = colors.primary) }
-                }
-                if (part.stops.first().intermediate) {
-                    val open = part.startIndex in expanded
-                    item(key = "group-${part.startIndex}") {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth().clickable {
-                                expanded = if (open) expanded.filter { it != part.startIndex }.toIntArray()
-                                else expanded + part.startIndex
-                            },
-                            color = colors.surfaceVariant, shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Column(Modifier.padding(horizontal = 11.dp, vertical = 9.dp)) {
-                                Text(
-                                    "${part.stops.size} intermediate ${if (part.stops.size == 1) "station" else "stations"} ${if (open) "▴" else "▾"}",
-                                    style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant
-                                )
-                                if (!open && currentIndex in part.startIndex until part.startIndex + part.stops.size) {
-                                    Text("Current location · ${train.route[currentIndex].station.name}",
-                                        style = MaterialTheme.typography.bodySmall, color = colors.primary)
-                                }
-                            }
-                        }
-                    }
-                    if (open) part.stops.forEachIndexed { offset, stop ->
-                        val index = part.startIndex + offset
-                        addStop(stop, index, currentIndex, nextIndex, expandedStop) { expandedStop = if (expandedStop == index) -1 else index }
-                    }
-                } else {
-                    val index = part.startIndex
-                    addStop(part.stops.first(), index, currentIndex, nextIndex, expandedStop) { expandedStop = if (expandedStop == index) -1 else index }
-                }
-            }
-        }
-    }
-}
-
-private fun LazyListScope.addStop(
-    stop: TrackStop, index: Int, currentIndex: Int, nextIndex: Int, expandedStop: Int, onToggle: () -> Unit
-) {
-    item(key = stop.station.code) {
-        val colors = MaterialTheme.colorScheme
-        val current = index == currentIndex
-        val next = index == nextIndex
-        val marked = current || next
-        val surface = when {
-            current -> colors.primaryContainer
-            next -> colors.secondaryContainer
-            else -> colors.surface
-        }
-        val ink = if (current) colors.onPrimaryContainer else colors.onSurface
-        Surface(modifier = Modifier.fillMaxWidth().clickable(onClick = onToggle), color = surface,
-            contentColor = ink, shape = RoundedCornerShape(12.dp)) {
-            Column(Modifier.padding(horizontal = 10.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TimelineTime(stop.arrival, index, currentIndex, next, Modifier.weight(1f))
-                    Column(Modifier.weight(2f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Box(Modifier.size(if (stop.intermediate) 5.dp else 8.dp).background(
-                                if (marked) colors.primary else colors.outline, CircleShape))
-                            Text(stop.station.name, fontWeight = if (marked) FontWeight.Bold else FontWeight.Medium,
-                                style = MaterialTheme.typography.bodyMedium)
-                        }
-                        Text(listOfNotNull(stop.station.code, stop.platform?.let { "PF $it" }, "${stop.distance} km").joinToString(" · "),
-                            style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-                        if (current || next) Text(if (current) "Current location" else "Next stop",
-                            style = MaterialTheme.typography.labelSmall)
-                    }
-                    TimelineTime(stop.departure, index, currentIndex, next, Modifier.weight(1f), end = true)
-                }
-                AnimatedVisibility(expandedStop == index) {
-                    Column {
-                        HorizontalDivider()
-                        Text("Scheduled arrival ${stop.arrival ?: "—"} · Departure ${stop.departure ?: "—"}",
-                            style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 5.dp))
-                        Text(if (index <= currentIndex) {
-                            "Sample actual arrival ${delayedSampleTime(stop.arrival)} · Departure ${delayedSampleTime(stop.departure)}"
-                        } else if (next) "Sample expected arrival ${delayedSampleTime(stop.arrival)}" else "Upcoming · Schedule shown",
-                            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TimelineTime(
-    scheduled: String?, index: Int, currentIndex: Int, next: Boolean, modifier: Modifier, end: Boolean = false
-) {
-    val colors = MaterialTheme.colorScheme
-    Column(modifier, horizontalAlignment = if (end) Alignment.End else Alignment.Start) {
-        Text(scheduled ?: "—", style = MaterialTheme.typography.bodyMedium)
-        if (scheduled != null && (index <= currentIndex || next)) {
-            Text(delayedSampleTime(scheduled), style = MaterialTheme.typography.labelSmall, color = colors.primary)
-        }
-    }
-}
-
-@Composable
-private fun TrackFooter(
+private fun TrackRunFooter(
     train: SampleTrain,
     current: TrackStop,
     next: TrackStop,
     mode: PreviewMode,
     count: Int,
     reportAt: Long,
-    progress: Float,
     remaining: Long,
     expanded: Boolean,
-    toggleExpanded: () -> Unit,
     learning: Boolean,
+    onExpansionChange: (Boolean) -> Unit,
     toggleLearning: () -> Unit,
     refresh: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    Surface(color = colors.surface, shape = RoundedCornerShape(19.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("${current.station.name} · 12 min late", fontWeight = FontWeight.SemiBold)
-                    val freshness = if (count == 0) "Sample report" else "Sample report refreshed"
-                    Text("${mode.label} · $freshness", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+    var moved by remember { mutableFloatStateOf(0f) }
+    val drag = rememberDraggableState { moved += it }
+    val threshold = with(LocalDensity.current) { 24.dp.toPx() }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = colors.surface,
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        border = BorderStroke(1.dp, colors.outlineVariant)
+    ) {
+        Column(Modifier.fillMaxWidth().animateContentSize()) {
+            Box(
+                Modifier.fillMaxWidth().height(32.dp)
+                    .draggable(drag, Orientation.Vertical, onDragStarted = { moved = 0f }, onDragStopped = {
+                        if (moved < -threshold) onExpansionChange(true)
+                        if (moved > threshold) onExpansionChange(false)
+                    })
+                    .clickable(role = Role.Button) { onExpansionChange(!expanded) }
+                    .semantics {
+                        contentDescription = "Journey progress"
+                        stateDescription = if (expanded) "Expanded" else "Collapsed"
+                    },
+                contentAlignment = Alignment.Center
+            ) { Box(Modifier.size(38.dp, 4.dp).background(colors.primary, CircleShape)) }
+            Row(
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    val status = if (mode == PreviewMode.NTES) "Arrived ${current.station.name}" else "Near ${current.station.name}"
+                    Text(status, style = MaterialTheme.typography.titleMedium)
+                    val update = if (count == 0) "Sample report" else "Sample report refreshed"
+                    Text("${mode.label} · $update", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     Text("Updated ${reportTime.format(Instant.ofEpochMilli(reportAt))} IST",
                         style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                 }
-                TextButton(refresh, enabled = remaining == 0L) { Text(if (remaining == 0L) "Refresh" else "${remaining}s") }
-                TextButton(toggleExpanded) { Text(if (expanded) "Less" else "More") }
+                if (mode == PreviewMode.GPS) {
+                    Surface(shape = CircleShape, color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
+                        Text("64 km/h", Modifier.padding(horizontal = 9.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    FilledIconButton(
+                        onClick = refresh, enabled = remaining == 0L,
+                        modifier = Modifier.semantics {
+                            contentDescription = if (remaining == 0L) "Refresh live location" else "Refresh available in $remaining seconds"
+                        }
+                    ) { TrackIcon(TrackGlyph.REFRESH) }
+                    if (remaining > 0L) Text("${remaining}s", style = MaterialTheme.typography.labelSmall)
+                }
             }
             AnimatedVisibility(expanded) {
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 265.dp).verticalScroll(rememberScrollState())
+                        .padding(start = 20.dp, end = 20.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
                     HorizontalDivider()
-                    Text("Origin · ${train.route.first().station.name} · ${train.route.first().departure ?: "—"}")
-                    Text("Next stop · ${next.station.name} · ${next.arrival ?: "—"}")
-                    Text("Destination · ${train.route.last().station.name} · ${train.route.last().arrival ?: "—"}")
+                    ProgressTiles(train, current, next)
                     if (mode == PreviewMode.GPS) {
-                        TextButton(toggleLearning) { Text(if (learning) "Stop learning" else "Learn this route") }
+                        OutlinedButton(toggleLearning) { Text(if (learning) "Stop learning" else "Learn this route") }
                         if (learning) Text("Learning preview · no device data collected", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun ProgressTiles(train: SampleTrain, current: TrackStop, next: TrackStop) {
+    val colors = MaterialTheme.colorScheme
+    val origin = train.route.first()
+    val destination = train.route.last()
+    val progress = (current.distance.toFloat() / destination.distance.coerceAtLeast(1)).coerceIn(0f, 1f)
+    JourneyTile(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(origin.station.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            Text(destination.station.name, Modifier.weight(1f), textAlign = TextAlign.End,
+                style = MaterialTheme.typography.titleSmall)
+        }
+        Text("${current.distance} / ${destination.distance} km", style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant)
+        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+    }
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        JourneyTile(Modifier.weight(1f).fillMaxHeight()) { ArrivalTile("Next stop", next) }
+        JourneyTile(Modifier.weight(1f).fillMaxHeight()) { ArrivalTile("To reach", destination) }
+    }
+    Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp),
+        color = trackingLate.copy(alpha = .14f), contentColor = trackingLate) {
+        Text("Total delay · 12 min", Modifier.padding(7.dp), textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+@Composable
+private fun JourneyTile(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(modifier, shape = RoundedCornerShape(10.dp), color = colors.surfaceContainerHigh,
+        border = BorderStroke(1.dp, colors.outlineVariant)) {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp), content = content)
+    }
+}
+
+@Composable
+private fun ArrivalTile(title: String, stop: TrackStop) {
+    val colors = MaterialTheme.colorScheme
+    Text(title, color = colors.primary, style = MaterialTheme.typography.labelMedium)
+    Text(stop.station.name, style = MaterialTheme.typography.titleSmall)
+    Text("Expected ${delayedSampleTime(stop.arrival)}", style = MaterialTheme.typography.bodySmall, color = trackingLate)
 }

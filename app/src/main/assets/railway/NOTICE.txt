@@ -34,3 +34,9 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+India state outlines are from geoBoundaries gbOpen IND ADM1, sourced from
+the DataMeet India community under CC BY 2.5 India. The bundled outlines
+were simplified and rounded for offline display.
+https://www.geoboundaries.org/api/current/gbOpen/IND/ADM1/
+https://creativecommons.org/licenses/by/2.5/in/

@@ -10,6 +10,9 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import org.junit.Rule
@@ -176,18 +179,20 @@ class MockWorkflowsTest {
 
         compose.onNodeWithText("Map").performClick()
         compose.onNodeWithText("Route map").assertIsDisplayed()
+        compose.onNodeWithText("State boundaries", substring = true).assertIsDisplayed()
         compose.onNodeWithContentDescription("Zoom in").performClick()
         compose.onNodeWithText("Fit route").performClick()
         compose.onNodeWithText("Timeline").performClick()
-        compose.onNodeWithText("NTES").performClick()
-        compose.onNodeWithText("GPS").performClick()
+        compose.onNodeWithContentDescription("Tracking mode: NTES. Switch to Cell Tower").performClick()
         compose.onNodeWithText("Switch").performClick()
-        compose.onNodeWithText("More").performClick()
-        compose.onNodeWithText("Learn this route").performClick()
-        compose.onNodeWithText("Learning preview · no device data collected").assertIsDisplayed()
-        compose.onNodeWithText("Refresh").performClick()
+        compose.onNodeWithContentDescription("Tracking mode: Cell Tower. Switch to GPS").performClick()
+        compose.onNodeWithText("Switch").performClick()
+        compose.onNodeWithContentDescription("Journey progress").performClick()
+        compose.onNodeWithText("Learn this route").performScrollTo().performClick()
+        compose.onNodeWithText("Learning preview · no device data collected").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Refresh live location").performClick()
         compose.onNodeWithText("GPS · Sample report refreshed").assertIsDisplayed()
-        compose.onNodeWithText("←  Back").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("Recent searches").performScrollTo().assertIsDisplayed()
     }
 
@@ -205,7 +210,11 @@ class MockWorkflowsTest {
         compose.onNodeWithText("BBS → KUR").assertIsDisplayed()
         compose.onNodeWithText("11020 · Konark Express").performClick()
         compose.onNodeWithText("Train 11020").assertIsDisplayed()
-        compose.onNodeWithText("←  Back").performClick()
+        compose.onNodeWithText("Bhubaneswar").performClick()
+        compose.onNodeWithText("Following intermediate stations").assertIsDisplayed()
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss))
+            .performSemanticsAction(SemanticsActions.Dismiss)
+        compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("BBS → KUR").assertIsDisplayed()
     }
 
