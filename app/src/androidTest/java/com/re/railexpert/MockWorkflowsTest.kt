@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -19,15 +20,18 @@ class MockWorkflowsTest {
     fun pnrAutoSavesOpensAndRefreshesTheSameSnapshot() {
         val sample = "0" + kotlin.random.Random.nextInt(100_000_000, 1_000_000_000)
 
-        compose.onNodeWithText("Check status").performClick()
+        compose.onNodeWithText("Check PNR status").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Add PNR").performClick()
+        compose.onNodeWithText("Track a new journey").assertIsDisplayed()
+        compose.onNodeWithText("Check PNR status").performScrollTo().performClick()
         compose.onNodeWithText("Enter all 10 digits.").assertIsDisplayed()
         compose.onNodeWithText("PNR number").performTextInput(sample)
-        compose.onNodeWithText("Check status").performClick()
+        compose.onNodeWithText("Check PNR status").performScrollTo().performClick()
         compose.onNodeWithText("Initial check").assertIsDisplayed()
         compose.onNodeWithText("Booked: RAC 2 · Now RAC 2").performScrollTo().assertIsDisplayed()
 
         compose.onNodeWithText("←  Saved PNRs").performScrollTo().performClick()
-        val savedRow = compose.onNodeWithText("Konark Express · PNR ••••••${sample.takeLast(4)}")
+        val savedRow = compose.onNodeWithText("PNR ••••••${sample.takeLast(4)}")
         savedRow.performScrollTo().performClick()
         compose.onNodeWithText("Initial check").assertIsDisplayed()
         compose.onNodeWithText("Refresh status").performClick()
@@ -37,8 +41,9 @@ class MockWorkflowsTest {
         compose.activityRule.scenario.recreate()
         compose.onNodeWithText("Refreshed once").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("←  Saved PNRs").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Add PNR").performClick()
         compose.onNodeWithText("PNR number").performTextInput(sample)
-        compose.onNodeWithText("Check status").performClick()
+        compose.onNodeWithText("Check PNR status").performScrollTo().performClick()
         compose.onNodeWithText("Refreshed once").assertIsDisplayed()
     }
 
