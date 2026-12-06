@@ -16,7 +16,7 @@ NTES is the default source shown in the UI. GPS, Cell Tower, and route learning 
 
 ## Search Train prototype
 
-The home screen and results live in `com.re.railexpert.screen.searchtrain`. The form uses the shared offline station and train directories and keeps the journey date and quota across both search modes. By-train search only offers scheduled stops from the sample route, with destination choices after the boarding station. Results use a fourteen-day strip, train and station badges, and horizontally scrollable class cards with simulated status and fare. Refresh updates the mock reports for visible dates and preserves the 60-second cooldown.
+The home screen and results live in `com.re.railexpert.screen.searchtrain`. The form uses the shared offline station directory and keeps the journey date and quota. Search Train and Track Train share their station fields, swap control, and keyboard-aware suggestion menus. Track Train also uses this suggestion menu for its separate train lookup. Results use a fourteen-day strip, train and station badges, and horizontally scrollable class cards with simulated status and fare. Refresh updates the mock reports for visible dates and preserves the 60-second cooldown.
 
 ## Planned integration
 

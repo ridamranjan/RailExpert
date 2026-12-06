@@ -2,38 +2,34 @@ package com.re.railexpert.screen.track
 
 import android.content.Context
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.re.railexpert.BackBubble
+import com.re.railexpert.screen.common.RailSuggestion
+import com.re.railexpert.screen.common.RailSuggestionField
+import com.re.railexpert.screen.common.StationSearchFields
 import com.re.railexpert.data.station.StationCatalog
 import com.re.railexpert.data.train.TrainCatalog
 import com.re.railexpert.data.train.TrainEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private enum class TrackInput { FROM, TO, TRAIN }
 
 private val starterSearches = listOf("BBS/KUR", "11020", "NDLS/AGC", "12841")
 private data class TrackCatalogs(val stations: StationCatalog, val trains: TrainCatalog)
@@ -116,11 +112,7 @@ private fun TrackSearchScreen(
     var to by rememberSaveable { mutableStateOf("") }
     var query by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
-    var field by remember { mutableStateOf<TrackInput?>(null) }
-    var swapAngle by remember { mutableFloatStateOf(0f) }
-    val turn by animateFloatAsState(swapAngle, label = "Swap stations")
     val colors = MaterialTheme.colorScheme
-    val focus = LocalFocusManager.current
 
     fun searchPair() {
         val start = catalogs.stations.resolve(from)
@@ -155,40 +147,22 @@ private fun TrackSearchScreen(
 
             if (error != null) Text(requireNotNull(error), color = colors.error, style = MaterialTheme.typography.bodyMedium)
             TrackPanel {
-                Box(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(end = 48.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        TrackField("From station", from, { from = it; error = null },
-                            onFocus = { if (it) field = TrackInput.FROM })
-                        TrackField("To station", to, { to = it; error = null },
-                            onFocus = { if (it) field = TrackInput.TO }, submit = ::searchPair)
-                    }
-                    OutlinedIconButton(
-                        onClick = {
-                            val previous = from
-                            from = to
-                            to = previous
-                            error = null
-                            field = null
-                            focus.clearFocus()
-                            swapAngle += 180f
-                        },
-                        modifier = Modifier.align(Alignment.CenterEnd).semantics { contentDescription = "Swap stations" }
-                    ) { Text("⇅", Modifier.rotate(turn), style = MaterialTheme.typography.titleLarge) }
-                }
+                StationSearchFields(
+                    catalogs.stations, from, to,
+                    onFromChange = { from = it; error = null },
+                    onToChange = { to = it; error = null },
+                    swap = {
+                        val previous = from
+                        from = to
+                        to = previous
+                        error = null
+                    },
+                    search = ::searchPair
+                )
                 Button(::searchPair, Modifier.fillMaxWidth(), enabled = from.isNotBlank() && to.isNotBlank()) {
                     Text("Show Trains →")
                 }
             }
-            val stationInput = if (field == TrackInput.FROM) from else to
-            if ((field == TrackInput.FROM || field == TrackInput.TO) && stationInput.isNotBlank()) {
-                val matches = remember(stationInput) { catalogs.stations.suggest(stationInput) }
-                TrackSuggestions(matches.map { it.label }, "No matching stations") { index ->
-                    if (field == TrackInput.FROM) from = matches[index].label else to = matches[index].label
-                    field = null
-                    focus.clearFocus()
-                }
-            }
-
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(26.dp),
@@ -200,21 +174,15 @@ private fun TrackSearchScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    TrackField("Train name or number", query, { query = it; error = null },
-                        onFocus = { if (it) field = TrackInput.TRAIN }, submit = ::searchTrain,
-                        modifier = Modifier.weight(1f))
+                    RailSuggestionField(
+                        "Train name or number", query, { query = it; error = null }, "Trains",
+                        suggestions = { value -> catalogs.trains.suggest(value).map { RailSuggestion(it.number, it.name, it.label) } },
+                        modifier = Modifier.weight(1f),
+                        submit = ::searchTrain
+                    )
                     Button(::searchTrain, enabled = query.isNotBlank()) { Text("Search") }
                 }
             }
-            if (field == TrackInput.TRAIN && query.isNotBlank()) {
-                val matches = remember(query) { catalogs.trains.suggest(query) }
-                TrackSuggestions(matches.map { it.label }, "No matching trains") { index ->
-                    query = matches[index].label
-                    field = null
-                    focus.clearFocus()
-                }
-            }
-
             if (history.isNotEmpty()) {
                 TrackPanel {
                     Text("Recent searches", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -236,38 +204,6 @@ private fun TrackSearchScreen(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun TrackField(
-    label: String,
-    value: String,
-    setValue: (String) -> Unit,
-    onFocus: (Boolean) -> Unit,
-    submit: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
-) {
-    OutlinedTextField(
-        value, setValue, modifier.fillMaxWidth().onFocusChanged { onFocus(it.isFocused) },
-        label = { Text(label) }, singleLine = true, shape = RoundedCornerShape(14.dp),
-        trailingIcon = if (value.isEmpty()) null else {
-            { IconButton({ setValue("") }, Modifier.semantics { contentDescription = "Clear $label" }) { Text("×") } }
-        },
-        keyboardOptions = KeyboardOptions(imeAction = if (submit == null) ImeAction.Default else ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { submit?.invoke() })
-    )
-}
-
-@Composable
-private fun TrackSuggestions(labels: List<String>, emptyMessage: String, select: (Int) -> Unit) {
-    TrackPanel {
-        if (labels.isEmpty()) Text(emptyMessage, style = MaterialTheme.typography.bodySmall)
-        labels.forEachIndexed { index, label ->
-            if (index > 0) HorizontalDivider()
-            Text(label, Modifier.fillMaxWidth().clickable { select(index) }.padding(vertical = 9.dp),
-                style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

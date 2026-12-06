@@ -18,15 +18,14 @@ internal data class SeatSearch(
     val from: String,
     val to: String,
     val day: LocalDate,
-    val quota: SeatQuota,
-    val train: String? = null
+    val quota: SeatQuota
 ) {
-    fun save(): String = listOf(from, to, day.toEpochDay(), quota.name, train.orEmpty()).joinToString("|")
+    fun save(): String = listOf(from, to, day.toEpochDay(), quota.name).joinToString("|")
 
     companion object {
         fun restore(value: String): SeatSearch {
-            val (from, to, day, quota, train) = value.split('|')
-            return SeatSearch(from, to, LocalDate.ofEpochDay(day.toLong()), SeatQuota.valueOf(quota), train.ifEmpty { null })
+            val (from, to, day, quota) = value.split('|')
+            return SeatSearch(from, to, LocalDate.ofEpochDay(day.toLong()), SeatQuota.valueOf(quota))
         }
     }
 }
@@ -42,8 +41,8 @@ internal data class SeatJourney(val train: SampleTrain, val departure: TrackStop
     }
 }
 
-internal fun findSeatJourneys(search: SeatSearch, from: StationEntry, to: StationEntry): List<SeatJourney> =
-    trackTrains.filter { search.train == null || it.number == search.train }.mapNotNull { train ->
+internal fun findSeatJourneys(from: StationEntry, to: StationEntry): List<SeatJourney> =
+    trackTrains.mapNotNull { train ->
         train.segment(from, to)?.let { (departure, arrival) -> SeatJourney(train, departure, arrival) }
     }
 

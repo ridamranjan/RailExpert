@@ -172,7 +172,7 @@ class MockWorkflowsTest {
         compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodes(hasText("From station")).fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithText("Train name or number").performTextReplacement("11020")
+        enterRailSuggestion("Train name or number", "1102", "11020 · Konark Express")
         compose.onNodeWithText("Search").performScrollTo().performClick()
         compose.onNodeWithText("Train 11020").assertIsDisplayed()
         compose.onNodeWithText("2 intermediate stations ▾").performClick()
@@ -203,10 +203,10 @@ class MockWorkflowsTest {
         compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodes(hasText("From station")).fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithText("From station").performTextReplacement("KUR")
-        compose.onNodeWithText("To station").performTextReplacement("BBS")
+        enterRailSuggestion("From station", "KUR", "Khurda Road Jn (KUR)")
+        enterRailSuggestion("To station", "BBS", "Bhubaneswar (BBS)")
         compose.onNodeWithContentDescription("Swap stations").performClick()
-        compose.onNodeWithText("From station").assertTextContains("BBS")
+        compose.onNodeWithText("From station").assertTextContains("Bhubaneswar (BBS)")
         compose.onNodeWithText("Show Trains →").performClick()
         compose.onNodeWithText("BBS → KUR").assertIsDisplayed()
         val konark = compose.onNode(
@@ -236,17 +236,9 @@ class MockWorkflowsTest {
             }
             compose.onNodeWithText("Bhubaneswar → Khurda Road Jn").performScrollTo().assertIsDisplayed()
             compose.onNodeWithContentDescription("Track Train settings").assertDoesNotExist()
-            val from = compose.onNodeWithText("From station")
-            from.performScrollTo().performClick()
-            from.performTextReplacement("TVC")
-            compose.onNodeWithText("Trivandrum Central (TVC)").performScrollTo().performClick()
-            from.assertTextContains("Trivandrum Central (TVC)")
-
-            val train = compose.onNodeWithText("Train name or number")
-            train.performScrollTo().performClick()
-            train.performTextReplacement("1230")
+            enterRailSuggestion("From station", "TVC", "Trivandrum Central (TVC)")
             val name = "Howrah-New Delhi Rajdhani Express"
-            compose.onNodeWithText("12301 · $name").performScrollTo().performClick()
+            enterRailSuggestion("Train name or number", "1230", "12301 · $name")
             compose.onNodeWithText("Search").performScrollTo().performClick()
             compose.onNodeWithText(name).assertIsDisplayed()
             compose.onNodeWithText("Offline directory entry").assertIsDisplayed()
@@ -261,9 +253,9 @@ class MockWorkflowsTest {
         compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodes(hasText("From station")).fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithText("From station").performScrollTo().performTextReplacement("BBS")
-        compose.onNodeWithText("To station").performScrollTo().performTextReplacement("CSMT")
-        compose.onNodeWithText("Search by stations").performScrollTo().performClick()
+        enterRailSuggestion("From station", "Bhuban", "Bhubaneswar (BBS)")
+        enterRailSuggestion("To station", "CSMT", "Mumbai CSMT (CSMT)")
+        compose.onNodeWithText("Search Trains").performScrollTo().performClick()
         compose.onNodeWithText("BBS → CSMT").assertIsDisplayed()
         compose.onNodeWithText("Konark Express").assertIsDisplayed()
         compose.onNodeWithText("SL · GN").assertIsDisplayed()
@@ -279,23 +271,33 @@ class MockWorkflowsTest {
     }
 
     @Test
-    fun searchTrainByNumberUsesRouteStopsAndSelectedQuota() {
+    fun searchTrainSwapsStationsAndUsesSelectedQuota() {
         compose.onNodeWithText("Search Train").performClick()
         compose.waitUntil(timeoutMillis = 5_000) {
-            compose.onAllNodes(hasText("Train name or number")).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodes(hasText("From station")).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("Quota").performScrollTo().performClick()
         compose.onNodeWithText("TQ · Tatkal").performClick()
-        compose.onNodeWithText("Train name or number").performScrollTo().performTextReplacement("12002")
-        compose.onNodeWithContentDescription("Boarding station").performScrollTo().performClick()
-        compose.onNodeWithText("New Delhi (NDLS)").performClick()
-        compose.onNodeWithContentDescription("Destination station").performScrollTo().performClick()
-        compose.onNodeWithText("Agra Cantt (AGC)").performClick()
-        compose.onNode(hasText("Search by train") and hasClickAction()).performScrollTo().performClick()
+        compose.onNodeWithText("Search by station").assertDoesNotExist()
+        compose.onNodeWithText("Search by train").assertDoesNotExist()
+        enterRailSuggestion("From station", "AGC", "Agra Cantt (AGC)")
+        enterRailSuggestion("To station", "NDLS", "New Delhi (NDLS)")
+        compose.onNodeWithContentDescription("Swap stations").performScrollTo().performClick()
+        compose.onNodeWithText("From station").assertTextContains("New Delhi (NDLS)")
+        compose.onNodeWithText("To station").assertTextContains("Agra Cantt (AGC)")
+        compose.onNodeWithText("Search Trains").performScrollTo().performClick()
         compose.onNodeWithText("NDLS → AGC").assertIsDisplayed()
         compose.onNodeWithText("Shatabdi Express").assertIsDisplayed()
         compose.onNodeWithText("CC · TQ").assertIsDisplayed()
         compose.onNodeWithText("₹1030").assertIsDisplayed()
+    }
+
+    private fun enterRailSuggestion(field: String, query: String, choice: String) {
+        val input = compose.onNodeWithText(field)
+        input.performScrollTo().performClick()
+        input.performTextReplacement(query)
+        compose.onNodeWithContentDescription(choice).assertIsDisplayed().performClick()
+        input.assertTextContains(choice)
     }
 
     @Test

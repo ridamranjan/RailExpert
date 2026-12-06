@@ -47,7 +47,7 @@ private data class DateRefresh(val day: Long, val revision: Int, val at: Long) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SeatResultsScreen(search: SeatSearch, from: StationEntry, to: StationEntry, onBack: () -> Unit) {
-    val journeys = remember(search, from, to) { findSeatJourneys(search, from, to) }
+    val journeys = remember(from, to) { findSeatJourneys(from, to) }
     val dates = remember(search.day) {
         val first = maxOf(LocalDate.now(searchRailZone), search.day.minusDays(3))
         List(14) { first.plusDays(it.toLong()) }
