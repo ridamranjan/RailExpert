@@ -2,7 +2,7 @@
 
 ## Current prototype
 
-The single Android module uses Material 3 and Compose. The app shell owns bottom navigation and exposes the PNR, Track Train, and Search Train tabs only on Home. Other uses a two-column home grid in `screen.others.home`. The display-only cards live in `screen.others.upcomingtrains`, `stationamenities`, `cancelledticket`, `farepricecalculator`, and `traindelays` under the same parent package. The grid has no feature destinations. Saveable Compose state retains each prototype screen's inputs across navigation, and Android preferences store appearance. All enquiry data is synthetic and local.
+The single Android module uses Material 3 and Compose. The app shell owns bottom navigation and exposes the PNR, Track Train, and Search Train tabs only on Home. Other uses a two-column home grid in `screen.others.home`. The grid opens independent screens in `screen.others.upcomingtrains`, `stationamenities`, `cancelledticket`, `farepricecalculator`, and `traindelays` under the same parent package. Saveable Compose state retains each prototype screen's inputs across navigation, and Android preferences store appearance. All enquiry data is synthetic and local.
 
 The PNR tab opens on a saved-journey list. A compact header opens the Add PNR screen, which validates ten ASCII digits, including leading zeros. On entry, a foreground Add PNR screen fills a blank field with a ten-digit plain-text clipboard value one digit at a time. Manual edits stop the animation, and a clipboard fill never submits a check. Saved cards show the train, route, schedule, full PNR, last check and status. The list groups sample journeys by their scheduled times in IST. Copy places the full PNR on the standard Android clipboard. A first check saves the number, check time and revision to app-private preferences and opens details. The train and passenger fixture is reconstructed from that record. The original check date anchors the mock schedule even after a refresh. Selecting or resubmitting a saved PNR opens the same snapshot without changing its check time. Manual refresh updates the saved check time and revision. The first refresh simulates the second passenger moving from RAC to confirmed. Android backup and device transfer rules exclude these preferences.
 
@@ -37,3 +37,11 @@ The home screen and results live in `com.re.railexpert.screen.searchtrain`. The 
 | PNR | Explicit action | No automatic polling. Suppress duplicate in-flight requests. |
 
 Keep this document and the README aligned with each implementation change. Revisit ignore rules when a change adds generated output or machine-local configuration.
+
+## Other tab mock workflows
+
+- Search Upcoming Trains and Search Station Amenities share the offline station directory and keep independent histories of their six most recent searches. The train board supports name or number, arrival or departure, platform, delay, and sorting filters. Amenities are grouped into expandable categories with facility detail dialogs.
+- Cancelled Ticket shows a sample disruption board with an IST clock, disruption counts, train and station search, filters, sorting, and expandable notices.
+- Fare Price Calculator combines a supported sample route, class, and quota to produce an illustrative fare breakdown. Its values are local fixtures and a simple calculation.
+- Train Delays accepts a train name or number and shows sample daily arrival delays, their average, and the longest delay for supported trains.
+- Refresh is simulated locally. The sample controls retain the reference cooldowns of 5 minutes for upcoming trains, 24 hours for amenities, and 2 minutes for cancellations.

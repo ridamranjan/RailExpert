@@ -5,6 +5,6 @@ import com.re.railexpert.screen.others.OtherFeatureCard
 import com.re.railexpert.screen.others.OtherFeatureIcon
 
 @Composable
-internal fun StationAmenitiesCard() {
-    OtherFeatureCard("Search Station Amenities", OtherFeatureIcon.AMENITIES)
+internal fun StationAmenitiesCard(open: () -> Unit) {
+    OtherFeatureCard("Search Station Amenities", OtherFeatureIcon.AMENITIES, open)
 }

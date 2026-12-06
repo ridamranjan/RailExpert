@@ -3,9 +3,9 @@ package com.re.railexpert.screen.others
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 internal enum class OtherFeatureIcon(val darkInk: Long, val lightInk: Long) {
@@ -38,12 +39,13 @@ internal enum class OtherFeatureIcon(val darkInk: Long, val lightInk: Long) {
 }
 
 @Composable
-internal fun OtherFeatureCard(title: String, icon: OtherFeatureIcon) {
+internal fun OtherFeatureCard(title: String, icon: OtherFeatureIcon, open: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < .4f
     val accent = Color(if (isDark) icon.darkInk else icon.lightInk)
     val tintedSurface = accent.copy(alpha = if (isDark) .13f else .08f).compositeOver(colors.surface)
     Surface(
+        onClick = open,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
         color = colors.surface,
@@ -52,20 +54,22 @@ internal fun OtherFeatureCard(title: String, icon: OtherFeatureIcon) {
         Column(
             modifier = Modifier.fillMaxWidth().heightIn(min = 164.dp)
                 .background(Brush.verticalGradient(listOf(tintedSurface, colors.surface)))
-                .padding(14.dp)
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Surface(
-                modifier = Modifier.size(48.dp),
-                shape = RoundedCornerShape(15.dp),
+                modifier = Modifier.size(66.dp),
+                shape = RoundedCornerShape(18.dp),
                 color = accent.copy(alpha = .15f).compositeOver(tintedSurface)
             ) {
                 Box(contentAlignment = Alignment.Center) { FeatureGlyph(icon, accent) }
             }
-            Spacer(Modifier.weight(1f).heightIn(min = 14.dp))
             Text(
                 title,
                 style = MaterialTheme.typography.titleMedium,
                 color = colors.onSurface,
+                textAlign = TextAlign.Center,
                 fontWeight = FontWeight.SemiBold
             )
         }
@@ -73,8 +77,8 @@ internal fun OtherFeatureCard(title: String, icon: OtherFeatureIcon) {
 }
 
 @Composable
-private fun FeatureGlyph(icon: OtherFeatureIcon, ink: Color) {
-    Canvas(Modifier.size(26.dp)) {
+internal fun FeatureGlyph(icon: OtherFeatureIcon, ink: Color, modifier: Modifier = Modifier.size(38.dp)) {
+    Canvas(modifier) {
         val u = size.width / 24f
         val stroke = 1.65f * u
         fun at(x: Float, y: Float) = Offset(x * u, y * u)

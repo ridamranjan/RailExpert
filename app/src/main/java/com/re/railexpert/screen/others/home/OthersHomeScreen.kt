@@ -1,5 +1,6 @@
 package com.re.railexpert.screen.others.home
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -7,18 +8,42 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.re.railexpert.screen.others.cancelledticket.CancelledTicketCard
+import com.re.railexpert.screen.others.cancelledticket.CancelledTicketScreen
 import com.re.railexpert.screen.others.farepricecalculator.FarePriceCalculatorCard
+import com.re.railexpert.screen.others.farepricecalculator.FarePriceCalculatorScreen
 import com.re.railexpert.screen.others.stationamenities.StationAmenitiesCard
+import com.re.railexpert.screen.others.stationamenities.StationAmenitiesScreen
 import com.re.railexpert.screen.others.traindelays.TrainDelaysCard
+import com.re.railexpert.screen.others.traindelays.TrainDelaysScreen
 import com.re.railexpert.screen.others.upcomingtrains.UpcomingTrainsCard
+import com.re.railexpert.screen.others.upcomingtrains.UpcomingTrainsScreen
+
+private enum class OtherRoute { UPCOMING, AMENITIES, CANCELLATIONS, FARE, DELAYS }
 
 @Composable
 internal fun OthersHomeScreen() {
+    var route by rememberSaveable { mutableStateOf<OtherRoute?>(null) }
+    val close: () -> Unit = { route = null }
+    BackHandler(route != null, onBack = close)
+    val selected = route
+    if (selected != null) {
+        key(selected) {
+            when (selected) {
+                OtherRoute.UPCOMING -> UpcomingTrainsScreen(close)
+                OtherRoute.AMENITIES -> StationAmenitiesScreen(close)
+                OtherRoute.CANCELLATIONS -> CancelledTicketScreen(close)
+                OtherRoute.FARE -> FarePriceCalculatorScreen(close)
+                OtherRoute.DELAYS -> TrainDelaysScreen(close)
+            }
+        }
+        return
+    }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
@@ -27,11 +52,11 @@ internal fun OthersHomeScreen() {
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item(key = "upcoming") { UpcomingTrainsCard() }
-            item(key = "amenities") { StationAmenitiesCard() }
-            item(key = "cancellations") { CancelledTicketCard() }
-            item(key = "fare") { FarePriceCalculatorCard() }
-            item(key = "delays") { TrainDelaysCard() }
+            item(key = "upcoming") { UpcomingTrainsCard { route = OtherRoute.UPCOMING } }
+            item(key = "amenities") { StationAmenitiesCard { route = OtherRoute.AMENITIES } }
+            item(key = "cancellations") { CancelledTicketCard { route = OtherRoute.CANCELLATIONS } }
+            item(key = "fare") { FarePriceCalculatorCard { route = OtherRoute.FARE } }
+            item(key = "delays") { TrainDelaysCard { route = OtherRoute.DELAYS } }
         }
     }
 }

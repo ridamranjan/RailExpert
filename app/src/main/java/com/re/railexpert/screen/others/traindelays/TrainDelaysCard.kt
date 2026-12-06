@@ -5,6 +5,6 @@ import com.re.railexpert.screen.others.OtherFeatureCard
 import com.re.railexpert.screen.others.OtherFeatureIcon
 
 @Composable
-internal fun TrainDelaysCard() {
-    OtherFeatureCard("Train Delays", OtherFeatureIcon.DELAYS)
+internal fun TrainDelaysCard(open: () -> Unit) {
+    OtherFeatureCard("Train Delays", OtherFeatureIcon.DELAYS, open)
 }

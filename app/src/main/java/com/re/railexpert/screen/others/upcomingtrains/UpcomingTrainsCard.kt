@@ -5,6 +5,6 @@ import com.re.railexpert.screen.others.OtherFeatureCard
 import com.re.railexpert.screen.others.OtherFeatureIcon
 
 @Composable
-internal fun UpcomingTrainsCard() {
-    OtherFeatureCard("Search Upcoming Trains", OtherFeatureIcon.UPCOMING)
+internal fun UpcomingTrainsCard(open: () -> Unit) {
+    OtherFeatureCard("Search Upcoming Trains", OtherFeatureIcon.UPCOMING, open)
 }

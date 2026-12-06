@@ -293,6 +293,9 @@ class MockWorkflowsTest {
     }
 
     private fun enterRailSuggestion(field: String, query: String, choice: String) {
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodes(hasText(field)).fetchSemanticsNodes().isNotEmpty()
+        }
         val input = compose.onNodeWithText(field)
         input.performScrollTo().performClick()
         input.performTextReplacement(query)
@@ -301,25 +304,63 @@ class MockWorkflowsTest {
     }
 
     @Test
-    fun otherShowsFiveDisplayOnlyCardsAndSettingsStillOpens() {
+    fun otherOpensStationToolsAndReturnsToGrid() {
         compose.onNodeWithText("Other").performClick()
         compose.onNodeWithText("PNR").assertDoesNotExist()
         val upcoming = compose.onNodeWithText("Search Upcoming Trains").assertIsDisplayed()
         val amenities = compose.onNodeWithText("Search Station Amenities").assertIsDisplayed()
         org.junit.Assert.assertTrue(upcoming.fetchSemanticsNode().boundsInRoot.left < amenities.fetchSemanticsNode().boundsInRoot.left)
-        val titles = listOf("Search Upcoming Trains", "Search Station Amenities", "Cancelled Ticket",
-            "Fare Price Calculator", "Train Delays")
-        titles.forEach { title ->
-            compose.onNodeWithText(title).performScrollTo().assertIsDisplayed()
-            compose.onNode(hasText(title) and hasClickAction()).assertDoesNotExist()
-        }
-        compose.onNodeWithText("Station Master").assertDoesNotExist()
-        compose.onNodeWithText("Train disruptions").assertDoesNotExist()
+
+        upcoming.performClick()
+        enterRailSuggestion("Station name or code", "BBS", "Bhubaneswar (BBS)")
+        compose.onNodeWithText("Search").performClick()
+        compose.onNodeWithText("Train filters").performClick()
+        compose.onNodeWithText("Delayed trains only").assertIsDisplayed()
+        compose.onNodeWithText("Done").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Recent searches").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+
+        amenities.performClick()
+        enterRailSuggestion("Station name or code", "BBS", "Bhubaneswar (BBS)")
+        compose.onNodeWithText("Search").performClick()
+        compose.onNodeWithText("Waiting rooms").performClick()
+        compose.onNodeWithText("Sample rooms near the main concourse.").assertIsDisplayed()
+        compose.onNodeWithText("Done").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
+        upcoming.assertIsDisplayed()
+    }
+
+    @Test
+    fun otherOpensDisruptionsFareAndDelayHistory() {
+        compose.onNodeWithText("Other").performClick()
+
+        compose.onNodeWithText("Cancelled Ticket").performScrollTo().performClick()
+        compose.onNodeWithText("Filters").performClick()
+        compose.onNode(hasText("Fully cancelled") and !hasText("11020 · Konark Express")).performClick()
+        androidx.test.espresso.Espresso.pressBack()
+        compose.onNodeWithText("12841 · Coromandel Express").assertDoesNotExist()
+        compose.onNodeWithText("11020 · Konark Express").performScrollTo().performClick()
+        compose.onNodeWithText("The sample departure from Bhubaneswar is cancelled for the entire route.")
+            .performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+
+        compose.onNodeWithText("Fare Price Calculator").performScrollTo().performClick()
+        enterRailSuggestion("From station", "BBS", "Bhubaneswar (BBS)")
+        enterRailSuggestion("To station", "KUR", "Khurda Road Jn (KUR)")
+        compose.onNodeWithText("Calculate fare").performScrollTo().performClick()
+        compose.onNodeWithText("Estimated total").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+
+        compose.onNodeWithText("Train Delays").performScrollTo().performClick()
+        enterRailSuggestion("Train name or number", "11020", "11020 · Konark Express")
+        compose.onNodeWithText("Show delay history").performScrollTo().performClick()
+        compose.onNodeWithText("Average delay", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
 
         compose.onNodeWithText("Settings").performClick()
         compose.onNodeWithText("Search Train").assertDoesNotExist()
-        compose.onNodeWithText("Dark").performClick()
-        compose.onNodeWithText("System").performClick()
         compose.onNodeWithText("Home").performClick()
         compose.onNodeWithText("Track Train").assertIsDisplayed()
     }
