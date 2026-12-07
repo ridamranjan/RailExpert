@@ -11,6 +11,10 @@ val localProperties = Properties().apply {
         .asText.orNull?.reader()?.use { load(it) }
 }
 val railKitApiUrl = localProperties.getProperty("railkit.api", "").trim()
+val railKitToken = localProperties.getProperty("railkit.token", "").trim()
+require(railKitToken.isEmpty() || (railKitApiUrl.isNotEmpty() && railKitToken.matches(Regex("[A-Za-z0-9._~-]+")))) {
+    "railkit.token requires railkit.api and a valid bearer token."
+}
 val pnrBackendUrl = localProperties.getProperty("railexpert.backend", "").trim()
 val githubRepoUrl = localProperties.getProperty("github.repo.URL", "").trim().trimEnd('/').removeSuffix(".git")
 
@@ -62,7 +66,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            buildConfigField("String", "RAILKIT_TOKEN", "\"$railKitToken\"")
+        }
         release {
+            buildConfigField("String", "RAILKIT_TOKEN", "\"\"")
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")

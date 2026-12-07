@@ -40,6 +40,8 @@ When more than one device is attached, prefix the ADB command with `adb -s DEVIC
 
 The Android app sends requests to the RailExpert adapter. The adapter listens on `127.0.0.1:8787` on the development host and adds the Worker bearer token before forwarding requests over HTTPS. It is a loopback development service.
 
+For always-on hosting, run `node backend/server.mjs` on a Node.js host and set `RAILKIT_API_ORIGIN` and `RAILKIT_CLIENT_TOKEN` in the host environment. Set `HOST=0.0.0.0` if the hosting platform needs the process to listen on all interfaces. The adapter uses the platform's `PORT` when supplied. Put the adapter behind the host's HTTPS endpoint and restrict access or apply rate limits at the hosting layer before making it reachable over the internet. Set `railexpert.backend` to the resulting HTTPS base URL in your local Android configuration, then rebuild and install the APK.
+
 ### 1. Configure the host and app
 
 Add the Worker origin and the app-facing adapter origin to `local.properties`. Replace the example host with your authorized Worker host. Use an origin without a path, query, or fragment.
@@ -110,6 +112,16 @@ The instrumentation suite includes UI workflows and Android data tests for PNR, 
 ```powershell
 .\gradlew.bat :app:connectedDebugAndroidTest '-Pandroid.testInstrumentationRunnerArguments.class=com.re.railexpert.SettingsSupportTest'
 ```
+
+## Direct RailKit access for personal debug builds
+
+Set `railkit.api` to your RailKit HTTPS origin and `railkit.token` to your development token in the ignored `local.properties` file. Rebuild and reinstall the debug APK. With both settings present, the debug app uses RailKit directly over Wi-Fi or mobile data. The debug APK contains the token, so keep the APK private. Release builds omit the token and can use the adapter when configured.
+
+## Private Cloudflare deployment
+
+`backend/wrangler.toml` defines a separate RailExpert Worker with public routes disabled by default. Configure `RAILKIT_API_ORIGIN` and `RAILKIT_CLIENT_TOKEN` as Worker secrets. Protect the new Worker with Cloudflare Access, allow the intended user identities, and require the posture check for the enrolled Android clients. Enable authentication via WARP for the Access application. The Worker rejects requests that lack a Cloudflare-authenticated Access context.
+
+Once the HTTPS hostname is configured, set `railexpert.backend` to that origin in `local.properties`, rebuild and install the APK. Verify the app on mobile data through the enrolled Cloudflare One Client. Also verify that requests from an unenrolled phone are denied.
 
 ## Troubleshooting
 

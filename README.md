@@ -2,7 +2,7 @@
 
 RailExpert is an Android app for Indian railway enquiries. Use it to check a PNR, track a running train, look up seats and fares, or check station services and disruptions. The app is built with Kotlin, Jetpack Compose, and Material 3. It includes offline train and station directories, a bundled India basemap, and sample journeys for development.
 
-Live enquiries use a RailExpert adapter that calls the RailKit Worker. The supplied adapter runs locally for development. See [SETUP.md](SETUP.md) for the Android build and live adapter setup, or [Architecture](docs/architecture.md) for the implementation and data flow.
+Live enquiries can use the RailExpert adapter or, in personal debug builds, connect directly to the RailKit Worker. The adapter can run locally for development or be deployed as a separate, Cloudflare Access-protected Worker. See [SETUP.md](SETUP.md) for the Android build and configuration, or [Architecture](docs/architecture.md) for the implementation and data flow.
 
 ## Project status
 

@@ -1,5 +1,7 @@
 # Architecture
 
+The adapter defaults to loopback for local development. On a hosted Node.js service, `RAILKIT_API_ORIGIN`, `RAILKIT_CLIENT_TOKEN`, `HOST`, and `PORT` configure the process independently of the Android build. The mobile app connects to the hosting service's HTTPS endpoint.
+
 ## Application structure
 
 RailExpert is a single Android application module. `MainActivity` owns the Home, Other, and Settings destinations, the saved navigation state, and the app-wide theme and clock preference. Feature UIs live under `app/src/main/java/com/re/railexpert/screen`. Shared search controls, suggestion menus, and time presentation are in `screen/common`. Local catalog types and lookup code are under `data`.
@@ -9,11 +11,11 @@ The Android backend configuration is in `com.re.railexpert.backend` and its HTTP
 ## Request flow
 
 1. The app resolves train and station names against the bundled directory or accepts a valid train number for a direct lookup.
-2. If `railexpert.backend` is configured, the app sends an enquiry to the RailExpert adapter.
+2. A debug build with `railkit.api` and `railkit.token` configured connects to RailKit directly over HTTPS. Otherwise, if `railexpert.backend` is configured, the app sends the enquiry to the RailExpert adapter.
 3. The adapter validates the request method and route shape, then forwards the lookup to the configured HTTPS RailKit Worker with its server-side bearer token.
 4. The app interprets the returned data and updates the corresponding screen. The adapter sends non-cacheable response headers. Feature-specific reuse is controlled by the app.
 
-The adapter binds to host loopback. Debug Android builds can reach it through emulator loopback or ADB reverse forwarding. A deployment for remote clients would need its own authenticated HTTPS adapter setup. The local server starts with the Worker origin read from `local.properties` and the Worker client token read from `RAILKIT_CLIENT_TOKEN`.
+Debug Android builds can reach the local adapter through the emulator host address or ADB reverse forwarding. The local server can read the upstream origin from `local.properties` and reads the client token from `RAILKIT_CLIENT_TOKEN`. Both entry points use the same route validation and RailKit response handling in `backend/adapter.mjs`. The Cloudflare entry point requires a Cloudflare Access context before it forwards any requests.
 
 ### Adapter routes
 

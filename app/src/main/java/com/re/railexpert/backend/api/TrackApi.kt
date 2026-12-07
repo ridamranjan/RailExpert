@@ -10,7 +10,7 @@ import java.net.URI
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-internal class TrackApi(private val origin: URI) {
+internal class TrackApi(private val origin: URI, private val token: String? = null) {
     suspend fun between(from: String, to: String): JSONArray {
         require(from.matches(stationCode) && to.matches(stationCode))
         val result = get("/trains/between/$from/$to") ?: return JSONArray()
@@ -32,15 +32,31 @@ internal class TrackApi(private val origin: URI) {
     }
 
     internal suspend fun get(path: String): Any? = withContext(Dispatchers.IO) {
-        val connection = origin.resolve(path).toURL().openConnection() as HttpURLConnection
+        val upstreamPath = when {
+            token == null -> path
+            path.startsWith("/v2/") -> "/api$path"
+            else -> "/api/v1$path"
+        }
+        val connection = origin.resolve(upstreamPath).toURL().openConnection() as HttpURLConnection
         try {
             connection.instanceFollowRedirects = false
             connection.connectTimeout = 5_000
             connection.readTimeout = 20_000
+            token?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
             when (connection.responseCode) {
                 200 -> Unit
                 404 -> return@withContext null
-                400 -> throw IOException("The railway service could not verify this request.")
+                400 -> {
+                    if (token != null && path.contains("/live/")) {
+                        val error = runCatching {
+                            connection.errorStream?.bufferedReader()?.use { JSONObject(it.readText()).optString("error") }
+                        }.getOrNull()
+                        if (error?.startsWith("Train data not available", ignoreCase = true) == true) {
+                            return@withContext null
+                        }
+                    }
+                    throw IOException("The railway service could not verify this request.")
+                }
                 429 -> throw IOException("The railway service has reached its quota. Try again later.")
                 else -> throw IOException("The railway service is unavailable. Try again later.")
             }

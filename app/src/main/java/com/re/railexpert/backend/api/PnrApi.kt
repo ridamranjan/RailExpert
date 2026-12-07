@@ -7,17 +7,23 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
-internal class PnrApi(private val endpoint: URL) {
+internal class PnrApi(private val endpoint: URL, private val token: String? = null) {
     suspend fun check(pnr: String): PnrSnapshot = withContext(Dispatchers.IO) {
-        val connection = endpoint.openConnection() as HttpURLConnection
+        require(pnr.matches(Regex("[0-9]{10}")))
+        val url = if (token == null) endpoint else URL(endpoint, pnr)
+        val connection = url.openConnection() as HttpURLConnection
         try {
-            connection.requestMethod = "POST"
             connection.instanceFollowRedirects = false
-            connection.doOutput = true
             connection.connectTimeout = 5_000
             connection.readTimeout = 20_000
-            connection.setRequestProperty("Content-Type", "text/plain")
-            connection.outputStream.use { it.write(pnr.toByteArray(Charsets.US_ASCII)) }
+            if (token == null) {
+                connection.requestMethod = "POST"
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "text/plain")
+                connection.outputStream.use { it.write(pnr.toByteArray(Charsets.US_ASCII)) }
+            } else {
+                connection.setRequestProperty("Authorization", "Bearer $token")
+            }
             when (connection.responseCode) {
                 200 -> Unit
                 400, 404 -> throw PnrCheckFailure("No reservation found for this PNR.")
