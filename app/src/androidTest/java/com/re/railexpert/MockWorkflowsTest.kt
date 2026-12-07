@@ -1,10 +1,12 @@
 package com.re.railexpert
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -67,9 +69,8 @@ class MockWorkflowsTest {
     }
 
     @Test
-    fun pnrShowsFullNumberAndSupportsBinRecoveryAndDeletion() {
+    fun pnrShowsAndCopiesFullNumber() {
         val sample = "0" + kotlin.random.Random.nextInt(100_000_000, 1_000_000_000)
-        val card = hasText(sample) and hasClickAction()
         compose.onNodeWithText("PNR Check").assertIsDisplayed()
         compose.onNodeWithText("Archive").assertDoesNotExist()
         compose.onNodeWithContentDescription("Add PNR").performClick()
@@ -81,28 +82,49 @@ class MockWorkflowsTest {
             val clipboard = compose.activity.getSystemService(android.content.ClipboardManager::class.java)
             org.junit.Assert.assertEquals(sample, clipboard.primaryClip?.getItemAt(0)?.text?.toString())
         }
+    }
+
+    @Test
+    fun pnrSupportsBinRecoveryAndDeletionFromSettings() {
+        val sample = "0" + kotlin.random.Random.nextInt(100_000_000, 1_000_000_000)
+        val card = hasTestTag("PNR card $sample")
+        compose.onNodeWithContentDescription("Add PNR").performClick()
+        compose.onNodeWithText("PNR number").performTextReplacement(sample)
+        compose.onNodeWithText("Check PNR status").performScrollTo().performClick()
         compose.onNodeWithContentDescription("Archive PNR").assertDoesNotExist()
         compose.onNodeWithContentDescription("Delete PNR").performClick()
         compose.onNodeWithText("Move to Bin").performClick()
         compose.onNodeWithText(sample).assertDoesNotExist()
 
-        compose.onNodeWithContentDescription("Bin").performClick()
+        compose.onNodeWithContentDescription("Bin").assertDoesNotExist()
+        compose.onNodeWithText("Settings").performClick()
+        val goToBin = compose.onNodeWithText("Go to Bin").performScrollTo()
+        val changeRetention = compose.onNodeWithText("Change retention")
+        org.junit.Assert.assertEquals(goToBin.fetchSemanticsNode().boundsInRoot.top,
+            changeRetention.fetchSemanticsNode().boundsInRoot.top, 1f)
+        goToBin.performClick()
         compose.onNodeWithText("Track Train").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Bin retention settings").performClick()
-        compose.onNodeWithText("Change retention").assertIsDisplayed()
-        compose.onNodeWithText("Never automatically delete").assertDoesNotExist()
-        compose.onNodeWithText("Home").performClick()
+        compose.onNodeWithText("Bin retention").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Bin retention settings").assertDoesNotExist()
         compose.onNodeWithText(sample).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithContentDescription("Recover PNR").performScrollTo().performClick()
+        compose.onNode(hasContentDescription("Recover PNR") and hasAnyAncestor(card)).performScrollTo().performClick()
+        compose.onNodeWithText(sample).assertDoesNotExist()
+        compose.onNodeWithText("←  Back").performScrollTo().performClick()
+        compose.onNodeWithText("Change retention").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Home").performClick()
         compose.onNodeWithText(sample).performScrollTo().assertIsDisplayed()
 
         compose.onNode(hasContentDescription("Delete PNR") and hasAnyAncestor(card)).performScrollTo().performClick()
         compose.onNodeWithText("Move to Bin").performClick()
-        compose.onNodeWithContentDescription("Bin").performClick()
+        compose.onNodeWithContentDescription("Bin").assertDoesNotExist()
+        compose.onNodeWithText("Settings").performClick()
+        compose.onNodeWithText("Go to Bin").performScrollTo().performClick()
         compose.onNodeWithText(sample).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithContentDescription("Delete PNR").performScrollTo().performClick()
+        compose.onNode(hasContentDescription("Delete PNR") and hasAnyAncestor(card)).performScrollTo().performClick()
         compose.onNodeWithText("Delete permanently").performClick()
         compose.onNodeWithText(sample).assertDoesNotExist()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("Go to Bin").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -347,7 +369,7 @@ class MockWorkflowsTest {
     fun otherOpensDisruptionsFareAndDelayHistory() {
         compose.onNodeWithText("Other").performClick()
 
-        compose.onNodeWithText("Cancelled Ticket").performScrollTo().performClick()
+        compose.onNodeWithText("Cancelled Train List").performScrollTo().performClick()
         compose.onNodeWithContentDescription("Filters").performClick()
         compose.onNodeWithText("Fully cancelled").performClick()
         compose.onNodeWithText("Diverted").performClick()
@@ -434,10 +456,10 @@ class MockWorkflowsTest {
             compose.onNodeWithText("Animated").performClick()
             compose.onNodeWithText("Enable animation").performClick()
             motion.performScrollTo().assertTextContains("Animated")
-            warning.assertIsDisplayed()
+            warning.assertDoesNotExist()
             compose.activityRule.scenario.recreate()
             motion.performScrollTo().assertTextContains("Animated")
-            warning.assertIsDisplayed()
+            warning.assertDoesNotExist()
 
             motion.performClick()
             compose.onNodeWithText("Static").performClick()
@@ -503,19 +525,22 @@ class MockWorkflowsTest {
             compose.onNodeWithText("Help & Support").performScrollTo().performClick()
             listOf("Policies and Legal", "Report a Bug", "Source Code", "License").forEach { label ->
                 compose.onNodeWithText(label).performScrollTo().assertIsDisplayed()
-                compose.onNode(hasText(label) and hasClickAction()).assertDoesNotExist()
+                compose.onNode(hasText(label) and hasClickAction()).assertExists()
             }
             androidx.test.espresso.Espresso.pressBack()
             compose.onNodeWithText("Change retention").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("Go to Bin").performScrollTo().performClick()
             compose.onNodeWithText("Bin").assertIsDisplayed()
             androidx.test.espresso.Espresso.pressBack()
-            compose.onNodeWithContentDescription("Add PNR").assertIsDisplayed()
+            compose.onNodeWithText("Go to Bin").performScrollTo().assertIsDisplayed()
 
 
             compose.onNodeWithText("Other").performClick()
-            compose.onNodeWithText("Cancelled Ticket").performScrollTo().performClick()
-            org.junit.Assert.assertTrue(compose.onAllNodes(hasText("M IST", substring = true)).fetchSemanticsNodes().isNotEmpty())
+            compose.onNodeWithText("Cancelled Train List").performScrollTo().performClick()
+            org.junit.Assert.assertTrue(compose.onAllNodes(hasText("M", substring = true)).fetchSemanticsNodes()
+                .flatMap { it.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.Text) { emptyList() } }
+                .any { it.text.matches(Regex("""\d{1,2}:\d{2}:\d{2} [AP]M""")) })
+            compose.onAllNodes(hasText(" IST", substring = true)).assertCountEquals(0)
         } finally {
             compose.runOnIdle {
                 val editor = preferences.edit().putString("clock_format", previousClock)

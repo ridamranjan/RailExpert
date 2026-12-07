@@ -70,26 +70,40 @@ private fun loadOutlines(assets: AssetManager): List<StateOutline> {
 }
 
 @Composable
-internal fun TrackRouteMap(train: SampleTrain, currentIndex: Int, modifier: Modifier = Modifier) {
+internal fun TrackRouteMap(train: SampleTrain, currentIndex: Int, modifier: Modifier = Modifier,
+                           devicePosition: DevicePosition? = null, cellPosition: Boolean = false) {
     val colors = MaterialTheme.colorScheme
-    val positions = remember(train) { train.route.map { samplePoints[it.station.canonicalCode] } }
-    val geographic = positions.all { it != null } && positions.filterNotNull().distinct().size >= 2
+    val positions = remember(train) {
+        train.route.map { stop ->
+            if (train.live == null && train.timetable == null) samplePoints[stop.station.canonicalCode]
+            else if (stop.longitude != null && stop.latitude != null) MapPoint(stop.longitude, stop.latitude)
+            else null
+        }
+    }
+    val geographic = positions.filterNotNull().distinct().size >= 2
     OutlinedCard(modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Route map", style = MaterialTheme.typography.titleMedium)
                 if (!geographic) Text("Schematic", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             }
-            TrackMapPlot(train, currentIndex, positions, geographic, Modifier.weight(1f))
-            Text("● Scheduled stop   · Intermediate station", style = MaterialTheme.typography.labelSmall)
+            TrackMapPlot(train, currentIndex, positions, geographic, devicePosition, Modifier.weight(1f))
+            Text("● Scheduled stop", style = MaterialTheme.typography.labelSmall)
             if (geographic) Text("State boundaries · geoBoundaries / DataMeet (CC BY 2.5 IN)",
                 style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 MapEndpoint("Start", train.route.first().station.label, Modifier.weight(1f))
                 MapEndpoint("End", train.route.last().station.label, Modifier.weight(1f), end = true)
             }
-            Text("Sample reported position · ${train.route[currentIndex].station.name}",
-                style = MaterialTheme.typography.bodySmall, color = colors.primary)
+            val current = train.route.getOrNull(currentIndex)
+            if (current != null) {
+                val label = when {
+                    cellPosition -> "Learned cell location"
+                    train.live != null -> "Reported position"
+                    else -> "Sample reported position"
+                }
+                Text("$label · ${current.station.name}", style = MaterialTheme.typography.bodySmall, color = colors.primary)
+            }
         }
     }
 }
@@ -104,7 +118,8 @@ private fun MapEndpoint(title: String, station: String, modifier: Modifier, end:
 
 @Composable
 private fun TrackMapPlot(
-    train: SampleTrain, currentIndex: Int, positions: List<MapPoint?>, geographic: Boolean, modifier: Modifier
+    train: SampleTrain, currentIndex: Int, positions: List<MapPoint?>, geographic: Boolean,
+    devicePosition: DevicePosition?, modifier: Modifier
 ) {
     val colors = MaterialTheme.colorScheme
     val measurer = rememberTextMeasurer()
@@ -157,9 +172,11 @@ private fun TrackMapPlot(
             }
             val margin = 22.dp.toPx().coerceAtMost(size.width / 4)
             fun transform(point: Offset) = center + (point - center) * zoom + Offset(panX, panY)
+            var devicePoint: Offset? = null
             val stations = if (geographic) {
                 val coordinates = positions.filterNotNull()
-                val projection = projectRoute(coordinates, size, margin)
+                val deviceCoordinate = devicePosition?.let { MapPoint(it.longitude, it.latitude) }
+                val projection = projectRoute(coordinates + listOfNotNull(deviceCoordinate), size, margin)
                 outlines.forEach { state ->
                     val path = Path()
                     state.rings.forEach { ring ->
@@ -181,40 +198,48 @@ private fun TrackMapPlot(
                             style = TextStyle(color = colors.onSurfaceVariant, fontSize = 10.sp))
                     }
                 }
-                coordinates.map { transform(projection(it)) }
+                devicePoint = deviceCoordinate?.let { transform(projection(it)) }
+                positions.map { it?.let { point -> transform(projection(point)) } }
             } else {
-                val tripDistance = train.route.last().distance.coerceAtLeast(1).toFloat()
-                train.route.map { transform(Offset(margin + (size.width - 2 * margin) * it.distance / tripDistance, center.y)) }
+                val start = train.route.first().distance
+                val span = train.route.last().distance - start
+                train.route.mapIndexed { index, stop ->
+                    val fraction = if (span > 0) ((stop.distance - start).toFloat() / span).coerceIn(0f, 1f)
+                        else index.toFloat() / train.route.lastIndex.coerceAtLeast(1)
+                    transform(Offset(margin + (size.width - 2 * margin) * fraction, center.y))
+                }
             }
+            val line = stations.filterNotNull()
             val route = Path().apply {
-                moveTo(stations.first().x, stations.first().y)
-                stations.drop(1).forEach { lineTo(it.x, it.y) }
+                moveTo(line.first().x, line.first().y)
+                line.drop(1).forEach { lineTo(it.x, it.y) }
             }
             drawPath(route, colors.surface, style = Stroke(7.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
             drawPath(route, colors.primary, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
             stations.forEachIndexed { index, point ->
-                if (point.x in 0f..size.width && point.y in 0f..size.height) {
-                    val station = train.route[index]
-                    if (station.intermediate) drawCircle(colors.onSurface, 1.7.dp.toPx(), point) else {
-                        drawCircle(colors.surface, 5.dp.toPx(), point)
-                        drawCircle(colors.primary, 3.5.dp.toPx(), point)
-                    }
-                    if (zoom >= if (station.intermediate) 8f else 2f) {
+                val station = train.route[index]
+                if (point != null && !station.intermediate && point.x in 0f..size.width && point.y in 0f..size.height) {
+                    drawCircle(colors.surface, 5.dp.toPx(), point)
+                    drawCircle(colors.primary, 3.5.dp.toPx(), point)
+                    if (zoom >= 2f) {
                         drawText(measurer, station.station.code, topLeft = point + Offset(6.dp.toPx(), 2.dp.toPx()),
                             style = TextStyle(color = colors.onSurface, fontSize = 11.sp, background = colors.surface))
                     }
                 }
             }
-            drawCircle(colors.primary, 5.dp.toPx(), stations.first())
-            drawCircle(colors.surface, 2.5.dp.toPx(), stations.first())
             val half = 4.5.dp.toPx()
-            drawRoundRect(colors.primary, stations.last() - Offset(half, half), Size(half * 2, half * 2), CornerRadius(2.dp.toPx()))
-            val position = stations[currentIndex]
-            val pin = position - Offset(0f, 13.dp.toPx())
-            drawLine(trackingLate, position, pin, 3.dp.toPx(), StrokeCap.Round)
-            drawCircle(colors.surface, 9.dp.toPx(), pin)
-            drawCircle(trackingLate, 7.dp.toPx(), pin)
-            drawCircle(Color.Black, 2.5.dp.toPx(), pin)
+            stations.last()?.takeUnless { train.route.last().intermediate }?.let { end ->
+                drawRoundRect(colors.primary, end - Offset(half, half), Size(half * 2, half * 2), CornerRadius(2.dp.toPx()))
+            }
+            val position = devicePoint ?: stations.getOrNull(currentIndex)
+                ?.takeUnless { train.route[currentIndex].intermediate }
+            position?.let {
+                val pin = position - Offset(0f, 13.dp.toPx())
+                drawLine(trackingLate, position, pin, 3.dp.toPx(), StrokeCap.Round)
+                drawCircle(colors.surface, 9.dp.toPx(), pin)
+                drawCircle(trackingLate, 7.dp.toPx(), pin)
+                drawCircle(Color.Black, 2.5.dp.toPx(), pin)
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton({ zoomButton(.5f) }, enabled = zoom > 1f,

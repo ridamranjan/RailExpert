@@ -14,18 +14,46 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.re.railexpert.data.station.StationEntry
+import com.re.railexpert.backend.api.TrackApi
 import java.time.LocalTime
 
-private data class PairResult(val train: SampleTrain, val departure: TrackStop, val arrival: TrackStop)
+internal data class PairResult(
+    val train: SampleTrain,
+    val departure: TrackStop,
+    val arrival: TrackStop,
+    val duration: String? = null
+)
+
+internal suspend fun TrackApi.pairResults(from: StationEntry, to: StationEntry): List<PairResult> {
+    val rows = between(from.canonicalCode, to.canonicalCode)
+    return (0 until rows.length()).mapNotNull { index ->
+        val row = rows.getJSONObject(index)
+        val number = row.trackValue("train_no")
+        val start = row.trackValue("from_stn_code")
+        val end = row.trackValue("to_stn_code")
+        if (!number.matches(Regex("[0-9]{5}")) || start != from.canonicalCode || end != to.canonicalCode) {
+            return@mapNotNull null
+        }
+        val departure = TrackStop(from, null, trackClock(row.trackValue("from_time")))
+        val arrival = TrackStop(to, trackClock(row.trackValue("to_time")), null)
+        val train = SampleTrain(number, row.trackValue("train_name").ifBlank { number },
+            emptyList(), row.trackValue("train_type_name"))
+        PairResult(train, departure, arrival, row.trackValue("travel_time").ifBlank { null })
+    }.distinctBy { it.train.number }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun StationPairResults(from: StationEntry, to: StationEntry, onBack: () -> Unit, open: (SampleTrain) -> Unit) {
-    val matches = remember(from, to) {
+internal fun StationPairResults(
+    from: StationEntry, to: StationEntry, live: Boolean, result: Result<List<PairResult>>?,
+    retry: () -> Unit, onBack: () -> Unit, open: (String) -> Unit
+) {
+    val samples = remember(from, to) {
         trackTrains.mapNotNull { train ->
             train.segment(from, to)?.let { (departure, arrival) -> PairResult(train, departure, arrival) }
         }
     }
+    val matches = if (live) result?.getOrNull().orEmpty() else samples
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Scaffold(
             modifier = Modifier.widthIn(max = 680.dp).fillMaxSize(),
@@ -48,9 +76,19 @@ internal fun StationPairResults(from: StationEntry, to: StationEntry, onBack: ()
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (matches.isEmpty()) item { Text("No sample trains found between these stations.") }
+                when {
+                    live && result == null -> item { CircularProgressIndicator() }
+                    live && result?.isFailure == true -> item {
+                        Text(result.exceptionOrNull()?.takeIf { it is java.io.IOException }?.message
+                            ?: "Could not load trains between these stations.")
+                        OutlinedButton(retry) { Text("Retry") }
+                    }
+                    matches.isEmpty() -> item {
+                        Text(if (live) "No trains found between these stations." else "No sample trains found between these stations.")
+                    }
+                }
                 items(matches, key = { it.train.number }) { result ->
-                    PairResultCard(result, from, to) { open(result.train) }
+                    PairResultCard(result, from, to) { open(result.train.number) }
                 }
             }
         }
@@ -64,7 +102,8 @@ private fun PairResultCard(result: PairResult, from: StationEntry, to: StationEn
     OutlinedCard(onClick = open, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(result.train.name, style = typography.titleMedium)
-            val metadata = listOfNotNull("Train ${result.train.number}", result.train.serviceType, result.durationLabel())
+            val metadata = listOfNotNull("Train ${result.train.number}", result.train.serviceType.ifBlank { null },
+                result.duration ?: result.durationLabel())
             Text(metadata.joinToString(" · "), style = typography.bodySmall, color = secondary)
             HorizontalDivider()
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -90,5 +129,6 @@ private fun PairResult.durationLabel(): String? {
     val start = departure.departure?.let(LocalTime::parse) ?: return null
     val end = arrival.arrival?.let(LocalTime::parse) ?: return null
     val minutes = (arrival.day - departure.day) * 1_440 + (end.toSecondOfDay() - start.toSecondOfDay()) / 60
+    if (minutes < 0) return null
     return if (minutes >= 60) "${minutes / 60}h ${minutes % 60}m" else "${minutes}m"
 }

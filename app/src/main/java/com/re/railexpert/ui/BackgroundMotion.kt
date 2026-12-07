@@ -24,7 +24,7 @@ internal fun rememberBackgroundDrift(): () -> Offset {
     val phase = transition.animateFloat(
         initialValue = 0f,
         targetValue = (waypoints.size - 1).toFloat(),
-        animationSpec = infiniteRepeatable(tween(120_000, easing = LinearEasing)),
+        animationSpec = infiniteRepeatable(tween(100_000, easing = LinearEasing)),
         label = "Background drift"
     )
     return remember(phase, waypoints) {

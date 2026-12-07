@@ -1,55 +1,77 @@
 # Architecture
 
-## Current prototype
+## Application structure
 
-Level 3 (UI and theme) is complete. Level 4 (backend and API integration) remains pending.
+RailExpert is a single Android application module. `MainActivity` owns the Home, Other, and Settings destinations, the saved navigation state, and the app-wide theme and clock preference. Feature UIs live under `app/src/main/java/com/re/railexpert/screen`. Shared search controls, suggestion menus, and time presentation are in `screen/common`. Local catalog types and lookup code are under `data`.
 
-The single Android module uses Material 3 and Compose. Shared theme, typography, palette and background code lives in `com.re.railexpert.ui`. The app shell owns bottom navigation and exposes the PNR, Track Train, and Search Train tabs only on Home. Other uses a two-column home grid in `screen.others.home`. The grid opens independent screens in `screen.others.upcomingtrains`, `stationamenities`, `cancelledticket`, `farepricecalculator`, and `traindelays` under the same parent package. Saveable Compose state retains each prototype screen's inputs across navigation, and Android preferences store the theme preferences and the selected clock format. All enquiry data is synthetic and local.
+The Android backend configuration is in `com.re.railexpert.backend` and its HTTP clients are in `com.re.railexpert.backend.api`. The local server entry point is `backend/server.mjs`. [SETUP.md](../SETUP.md) describes the development topology and how to run it.
 
-The PNR tab opens on a saved-journey list. A compact header opens the Add PNR screen, which validates ten ASCII digits, including leading zeros. On entry, a foreground Add PNR screen fills a blank field with a ten-digit plain-text clipboard value one digit at a time. Manual edits stop the animation, and a clipboard fill never submits a check. Saved cards show the train, route, schedule, full PNR, last check and status. The list groups sample journeys by their scheduled times in IST. Copy places the full PNR on the standard Android clipboard. A first check saves the number, check time and revision to app-private preferences and opens details. The train and passenger fixture is reconstructed from that record. The original check date anchors the mock schedule even after a refresh. Selecting or resubmitting a saved PNR opens the same snapshot without changing its check time. Manual refresh updates the saved check time and revision. The first refresh simulates the second passenger moving from RAC to confirmed. Android backup and device transfer rules exclude these preferences.
+## Request flow
 
-The screens, actions and mock store live under `com.re.railexpert.screen.pnr`. The PNR Check header opens Add PNR and Bin. The Home feature tabs are hidden on Add PNR, PNR Details and Bin. The Bin gear scrolls to and highlights the retention card in Settings. The user opens the editor with Change retention. Former archived records are read as active again. Confirmed deletion sends an active journey to the Bin. Recovery returns it to the active list, and permanent deletion applies only to the Bin. Retention defaults to 30 elapsed days and is changed in Settings. Custom retention defaults to three hours and accepts years (365 days), months (30 days), days, hours, minutes and seconds. The foreground cleanup schedules its next check around the oldest binned record. Shortening retention requires confirmation and removes already-expired entries immediately. Automatic cleanup also runs while RailExpert is in the foreground. The Details train card shows departure → destination with their respective times. Details use PNR-specific accent surfaces, badge colors and icons that adapt to the selected light or dark theme. The passenger card shows only the current status for a confirmed passenger, and keeps separate booking and current badges for other passengers.
+1. The app resolves train and station names against the bundled directory or accepts a valid train number for a direct lookup.
+2. If `railexpert.backend` is configured, the app sends an enquiry to the RailExpert adapter.
+3. The adapter validates the request method and route shape, then forwards the lookup to the configured HTTPS RailKit Worker with its server-side bearer token.
+4. The app interprets the returned data and updates the corresponding screen. The adapter sends non-cacheable response headers. Feature-specific reuse is controlled by the app.
 
-## Track Train prototype
+The adapter binds to host loopback. Debug Android builds can reach it through emulator loopback or ADB reverse forwarding. A deployment for remote clients would need its own authenticated HTTPS adapter setup. The local server starts with the Worker origin read from `local.properties` and the Worker client token read from `RAILKIT_CLIENT_TOKEN`.
 
-The screens live under `com.re.railexpert.screen.track`. The search page uses the shared `data.station` and `data.train` catalogs for offline suggestions by code or name. The catalog assets contain identifiers and names, preserving leading zeros. On first use the search history shows starter mock searches. Later writes persist up to five entries, including an intentionally cleared list. The search page supports station swapping and can open a catalog-only train entry when there is no mock timetable. Station-pair results show an app bar with the station codes and outlined journey cards for sample trains that stop at both stations in the selected order. Each card shows the service metadata, duration and separate departure and arrival columns. Train results use a dark tracking surface with arrival and departure columns, day markers, expandable intermediate stations, a station timing sheet, a pan-and-zoom route map with offline state boundaries, and a draggable tracking footer. The route spine distinguishes stops, passing stations, the current position, and the next stop. Header and footer icons indicate the current tracking source and refresh action. The map plots approximate fixture coordinates. The footer enforces the existing 60-second manual refresh cooldown against simulated reports.
+### Adapter routes
 
-NTES is the default source shown in the UI. GPS, Cell Tower, and route learning demonstrate screen behavior with mock positions. The prototype includes no provider client, network calls, location permissions, cell collection or route learning storage. App appearance remains available in the bottom Settings tab.
+| Method and path | Use |
+| --- | --- |
+| `POST /pnr` | Reservation lookup. Body contains ten ASCII digits. |
+| `GET /trains/{number}/info` | Timetable, scheduled route, and reservable classes |
+| `GET /trains/between/{from}/{to}` | Station-pair train candidates |
+| `GET /trains/{number}/live/{date}` | NTES v1 running report |
+| `GET /v2/trains/{number}/live/{date}` | RailKit v2 alternative running report |
+| `GET /seats/{number}/{from}/{to}/{date}/{class}/{quota}` | Dated seat availability and fare |
+| `GET /fare/{number}/{date}/{from}/{to}/{class}/{quota}` | Journey fare breakdown |
+| `GET /stations/{code}/live?hrs=8` | Eight-hour station board |
+| `GET /stations/{code}/amenities` | Station amenities |
+| `GET /trains/cancelled` | Cancellation, diversion, and rescheduling notices |
+| `GET /trains/{number}/delays` | Historical station delay averages |
 
-## Search Train prototype
+The adapter uses `DD-MM-YYYY` for dates on these routes. The live tracker maps RailKit’s missing NTES report to a missing-report response so the app can attempt v2 or present the timetable. The adapter preserves a Worker quota response as HTTP 429.
 
-The home screen and results live in `com.re.railexpert.screen.searchtrain`. The form uses the shared offline station directory and keeps the journey date and quota. Matching calendar and ticket cards open the date picker and quota menu. Search Train and Track Train share their station fields, swap control, and keyboard-aware suggestion menus. Track Train also uses this suggestion menu for its separate train lookup. Results use a fourteen-day strip, train and station badges, and horizontally scrollable class cards with simulated status and fare. Refresh updates the mock reports for visible dates and preserves the 60-second cooldown.
+## Feature data and refresh
 
-## Planned integration
+### PNR
 
-1. Add a RailExpert backend with an adapter for the existing `railkit-api-v1` API. Store bearer tokens in the backend and keep the Android client on the RailExpert contract.
-2. Build shared train and station search and schedule models. Use NTES v1 for live tracking and preserve its stoppage and intermediate-station entries. Key a running snapshot by train number and origin date.
-3. Add public-data snapshots, shared fetch deduplication, fetch timestamps, and retry handling. Keep station live data and amenities separate. Key seat data by train, station pair, boarding date, class, and quota. Share disruption snapshots by IST date.
-4. Replace the mock PNR store with app-private persistence for verified reservation snapshots and retain backup exclusions. Keep PNR payloads out of shared caches and analytics. A saved PNR only refreshes on an explicit user action.
+The Add PNR form validates ten digits. Clipboard entry fills the form for review and requires an explicit check. A successful lookup saves the returned reservation JSON with its last successful check time. App-private storage preserves older sample records, and the backup and transfer rules exclude PNR preferences. Reopening a saved record uses its stored snapshot. Manual refresh replaces it only after success. The Bin uses the existing retention and recovery flow for both sample and live records.
 
-## Refresh behavior for live integration
+### Track Train
 
-| Feature | Manual cooldown | Automatic behavior |
+Station-pair search displays direct services for the selected station codes. Train number lookup, a uniquely resolved name, or a selected suggestion opens the tracker directly. The tracker picks an origin date from the timetable’s running days and the train’s scheduled origin departure. It asks NTES v1 within the five-day reporting window and attempts v2 when the run is older or v1 has no report. An unavailable live report leaves the timetable visible.
+
+NTES and v2 entries map to the existing timeline, including passing stations. The map draws the available route geometry and marks scheduled stops. Foreground GPS uses Android location, with a labeled approximate fallback when needed. Cell Tower mode matches serving-cell identifiers previously learned near scheduled stops using reliable device location. The app stores hashed associations in its no-backup directory.
+
+### Search Train and fares
+
+Search Train checks the chosen station pair, then uses the timetable to verify station order, classes, and the origin operating day for the boarding date. Class cards show provider status, fare, and confirmation estimate. The date strip aggregates reports the app has obtained. Booking confirmation carries the selected journey to ConfirmTkt’s seat page or opens IRCTC search for manual entry.
+
+Fare Price Calculator supports train-first and station-first selection. Choosing a train constrains boarding and destination dropdowns to its route. Choosing stations first offers direct trains. The timetable provides reservable classes and a default valid boarding date. Class and quota remain independent. The quote screen uses the provider’s returned fare components and total.
+
+### Station tools and disruptions
+
+Upcoming Trains uses the eight-hour station board with separate arrival and departure timing. Station Amenities keeps reported counts and availability distinct from missing values. The cancellation board shows each disruption category, including its reported affected segment, reasons, and schedule changes. Train Delays displays provider averages and completed-run counts for the reported time window.
+
+### Refresh cadence
+
+| Feature | Manual behavior | Automatic behavior |
 | --- | --- | --- |
-| Tracking | 60 seconds | Every two minutes on the foreground tracking screen. |
-| Seats | 60 seconds | Reuse five-minute results and check up to three visible dates in parallel. |
-| Station live board | Five minutes | Foreground expiry at 15 minutes. |
-| Station amenities | 24 hours | Refresh on open after seven days. |
-| Disruptions | Two minutes | Check on open if stale and every five minutes while foregrounded. Space automatic attempts at least one minute apart. Treat ten-minute-old or prior-IST-day snapshots as stale. Allow backend reuse within two minutes for forced lookups. |
-| PNR | Explicit action | No automatic polling. Suppress duplicate in-flight requests. |
+| PNR | Explicit refresh of a saved record | Reuses the last saved snapshot |
+| Tracker | 60-second cooldown | Attempts refresh every two minutes in the foreground |
+| Seats | 60-second cooldown for refreshing visible dates | Reuses five-minute reports, including dated entries returned in one response, with up to three simultaneous requests |
+| Upcoming Trains | Five-minute cooldown | Reuses a station report for 15 minutes and checks expired reports in the foreground |
+| Station Amenities | 24-hour cooldown | Reuses stored station data for seven days and checks expiry on open |
+| Cancelled Train List | Two-minute cooldown | Checks on open when stale and every five minutes in the foreground. Recent snapshots are reused, and prior-day or ten-minute-old results are identified as stale |
+| Fare Price Calculator | Runs on **Calculate fare** | Route and station-pair dependencies update when the selection changes |
+| Train Delays | Runs on **Show delay history** | Uses the reported aggregation period |
 
-Keep this document and the README aligned with each implementation change. Revisit ignore rules when a change adds generated output or machine-local configuration.
+## Settings, privacy, and attribution
 
-## Other tab mock workflows
+The global 12- or 24-hour preference is provided at the app shell. Schedules and timestamps are formatted for display while API date formats and India-time calculations retain their original semantics. The theme preference controls appearance, palette, background style, background design, and motion.
 
-- Search Upcoming Trains and Search Station Amenities share the offline station directory and keep independent histories of their six most recent searches. The train board puts filter and sort icons next to search. The sheets support multiple movements and platforms, a delayed-only option, and single-choice sorting. Station and Track Train search histories share the same tappable row design. Amenities retain the RailExpert header above StationMaster-inspired category cards, facility tiles, and details.
-- Cancelled Ticket shows a sample disruption board with an IST clock, color-coded disruption counts, inline train and station search with multi-select filter and single-choice sort sheets, and expandable notices.
-- Fare Price Calculator validates a five-digit train number and matches the station pair against its sample route. The journey date is today or later in IST. Classes are 2S, SL, 3E, 3A, 2A, 1A, CC and EC. Quotas are General, Tatkal, Ladies, and Lower Berth / Senior Citizen. The date control shares the Search Train calendar card. Class and quota use adjacent dropdowns with seat and ticket icons. Valid requests open a separate estimate with journey details and a fare breakdown. Back and Calculate another fare both return to the prefilled form. Fares are illustrative local calculations.
-- Train Delays accepts a train name or number and shows sample daily arrival delays, their average, and the longest delay for supported trains.
-- Refresh is simulated locally. The sample controls retain the reference cooldowns of 5 minutes for upcoming trains, 24 hours for amenities, and 2 minutes for cancellations.
+Help & Support contains in-app policy information, MIT license text, third-party notices, and GitHub redirect confirmations. The **More information** footer is unavailable until a policy site is configured. The optional repository URL comes from the local build configuration.
 
-## Settings
-
-Settings screens live in `com.re.railexpert.screen.settings`. The overview opens App Theme and Help & Support as separate screens. App Theme applies appearance and palette immediately to the Material theme and updates the app shell background. Shared headers, navigation and search inputs use the selected palette. Foreground text follows the appearance even on gradient backgrounds. The sample card uses the same colors and background as the shell. Choices persist in Android preferences. Appearance, palette, background style and background design use dropdowns. The palette menu shows swatches, and the background style and design menus show thumbnails. The design is saved independently of the background style. Gradient fills and line designs draw with Compose and use the selected palette. Background Motion defaults to Static. Animated mode asks for confirmation about battery use, then drifts the selected design through randomized positions in the app shell and Live Preview while the app is visible. With no design selected, there is no pattern to animate. The app shell shows a small battery-use warning icon in the lower-right corner when Animated is enabled. Reset restores System appearance, Ocean palette, Simplified background, no design and Static motion. The tracking timeline and map use their dedicated dark theme. Help & Support displays placeholder entries for Policies and Legal, Report a Bug, Source Code and License.
-
-The launcher and Android launch screen share the RailExpert train mark with the Track Train header. Time Format uses selectable clock examples and saves the user's 12-hour or 24-hour preference and applies it to railway clocks, timestamps and timetables while keeping displayed railway times in IST. The Bin retention card opens a themed editor with selectable presets and custom duration fields. Go to Bin opens the PNR Bin from the Settings card. The Bin gear returns to Settings and highlights the card.
+The offline directories and map geometry are bundled in `app/src/main/assets/railway`. Their sources and licenses are listed in the [railway data notice](../app/src/main/assets/railway/NOTICE.txt). The [project license](../LICENSE) governs RailExpert source.

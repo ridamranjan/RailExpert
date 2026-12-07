@@ -30,10 +30,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.platform.LocalContext
+import com.re.railexpert.backend.BackendConfig
 import com.re.railexpert.data.station.StationEntry
 import com.re.railexpert.screen.common.SearchGlyph
 import com.re.railexpert.screen.common.SearchIcon
 import com.re.railexpert.screen.others.*
+import org.json.JSONObject
+import java.text.NumberFormat
 
 @Composable
 internal fun StationAmenitiesScreen(back: () -> Unit) {
@@ -42,9 +46,9 @@ internal fun StationAmenitiesScreen(back: () -> Unit) {
     }
 }
 
-private enum class FacilityIcon { SEAT, WATER, BED, RESTROOM, ACCESS, LIFT, STAIRS, INFO, PARKING, FOOD }
-private data class Facility(val label: String, val value: String, val detail: String, val icon: FacilityIcon, val available: Boolean = true)
-private data class FacilityGroup(val title: String, val summary: String, val icon: FacilityIcon, val facilities: List<Facility>)
+internal enum class FacilityIcon { SEAT, WATER, BED, RESTROOM, ACCESS, LIFT, STAIRS, INFO, PARKING, FOOD }
+internal data class Facility(val label: String, val value: String, val detail: String, val icon: FacilityIcon, val available: Boolean = true)
+internal data class FacilityGroup(val title: String, val summary: String, val icon: FacilityIcon, val facilities: List<Facility>)
 
 private val sampleAmenities = listOf(
     FacilityGroup("Passenger facilities", "Places to wait, rest and find water", FacilityIcon.SEAT, listOf(
@@ -66,18 +70,78 @@ private val sampleAmenities = listOf(
     ))
 )
 
+internal fun JSONObject.facilityGroups(): List<FacilityGroup> {
+    val format = NumberFormat.getIntegerInstance()
+    fun count(key: String, label: String, icon: FacilityIcon): Facility? {
+        val quantity = optLong(key, -1).takeIf { it >= 0 } ?: return null
+        return Facility(label, format.format(quantity), "Reported station count", icon, quantity > 0)
+    }
+    fun available(key: String, label: String, icon: FacilityIcon): Facility? {
+        val present = opt(key) as? Boolean ?: return null
+        return Facility(label, if (present) "Available" else "Unavailable", "Availability reported by RailKit", icon, present)
+    }
+    fun text(key: String, label: String): Facility? = opt(key)?.takeUnless { it == JSONObject.NULL }
+        ?.toString()?.takeIf { it.isNotBlank() }?.let {
+            Facility(label, it, "Station information reported by RailKit", FacilityIcon.INFO)
+        }
+    return listOf(
+        FacilityGroup("Passenger facilities", "Waiting, rest and drinking water", FacilityIcon.SEAT, listOfNotNull(
+            count("waitingRoomSeatCount", "Waiting room seats", FacilityIcon.SEAT),
+            count("seatingCapacity", "Total passenger seating", FacilityIcon.SEAT),
+            count("waterFacilityCount", "Water points", FacilityIcon.WATER),
+            count("retiringRoomCount", "Retiring rooms", FacilityIcon.BED),
+            count("toiletCount", "Toilets", FacilityIcon.RESTROOM),
+            count("fanCount", "Fans", FacilityIcon.INFO)
+        )),
+        FacilityGroup("Accessibility", "Assistance and station connections", FacilityIcon.ACCESS, listOfNotNull(
+            available("wheelchairAvailable", "Wheelchairs", FacilityIcon.ACCESS),
+            count("liftCount", "Lifts", FacilityIcon.LIFT),
+            count("escalatorCount", "Escalators", FacilityIcon.STAIRS),
+            count("footOverBridgeCount", "Foot overbridges", FacilityIcon.STAIRS),
+            count("subwayCount", "Subways", FacilityIcon.STAIRS)
+        )),
+        FacilityGroup("Travel services", "Platforms, tickets and refreshments", FacilityIcon.INFO, listOfNotNull(
+            text("stationCategory", "Station category"), text("platforms", "Platforms"),
+            count("dailyPassengerCount", "Daily passengers", FacilityIcon.INFO),
+            count("enquiryOfficeCount", "Enquiry offices", FacilityIcon.INFO),
+            count("bookingWindowCount", "Booking windows", FacilityIcon.INFO),
+            available("passengerReservationWindowAvailable", "Reservation window", FacilityIcon.INFO),
+            available("cashCoinSmartCardTicketVendingMachineAvailable", "Ticket vending machine", FacilityIcon.INFO),
+            available("electronicTrainDisplayAvailable", "Train displays", FacilityIcon.INFO),
+            count("atmCount", "ATMs", FacilityIcon.INFO),
+            available("parkingAvailable", "Parking", FacilityIcon.PARKING),
+            available("foodPlazaAvailable", "Food plaza", FacilityIcon.FOOD),
+            count("entryCount", "Entrances", FacilityIcon.INFO),
+            count("exitCount", "Exits", FacilityIcon.INFO)
+        ))
+    ).filter { it.facilities.isNotEmpty() }
+}
+
 @Composable
 private fun AmenitiesResults(station: StationEntry, back: () -> Unit) {
-    val refresh = rememberPreviewRefresh(24 * 60 * 60_000L)
+    val api = BackendConfig.otherFeatures
+    val context = LocalContext.current
+    val state = rememberOtherReport(station.canonicalCode, api != null, 24 * 60 * 60_000L) {
+        requireNotNull(api).amenities(context, station.canonicalCode, it)
+    }
+    val report = state.report
+    val groups = if (api == null) sampleAmenities else remember(report) { report?.data?.facilityGroups().orEmpty() }
     val colors = MaterialTheme.colorScheme
-    OtherScreen(station.name, back, actions = { PreviewRefreshButton(refresh) }) { padding ->
+    OtherScreen(station.name, back, actions = { OtherReportRefreshButton(state, api != null, "Refresh amenities") }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 OtherResultHeader("Station amenities", station.code,
-                    "Sample facilities · Updated ${sampleTime(refresh.updatedAt)}", OtherFeatureIcon.AMENITIES)
+                    when {
+                        api == null -> "Sample facilities · Updated ${sampleTime(state.refresh.updatedAt)}"
+                        report != null -> "Checked ${sampleTime(report.checkedAt)}"
+                        else -> "Station facilities"
+                    }, OtherFeatureIcon.AMENITIES)
             }
-            items(sampleAmenities, key = { it.title }) { group ->
+            state.error?.let { message -> item { Text(message, color = colors.error) } }
+            if (api != null && report == null && state.error == null) item { CircularProgressIndicator() }
+            if (report != null && groups.isEmpty()) item { Text("No amenities reported for this station.") }
+            items(groups, key = { it.title }) { group ->
                 val accent = when (group.icon) {
                     FacilityIcon.SEAT -> colors.primary
                     FacilityIcon.ACCESS -> colors.tertiary

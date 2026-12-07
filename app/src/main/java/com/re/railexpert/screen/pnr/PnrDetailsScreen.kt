@@ -18,7 +18,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import java.time.ZonedDateTime
+import com.re.railexpert.screen.common.railwayTextTime
 
 import com.re.railexpert.BackBubble
 
@@ -37,12 +37,12 @@ internal fun PnrDetailsScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 DetailIcon(DetailMark.TRAIN, colors.onPrimaryContainer.copy(alpha = .10f),
                     colors.onPrimaryContainer, compact = true)
-                Text("TRAIN 11020", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Text("TRAIN ${reservation.trainNumber}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
             }
             PnrActionButton(PnrAction.REFRESH) { onAction(PnrAction.REFRESH) }
             PnrActionButton(PnrAction.DELETE) { onAction(PnrAction.DELETE) }
         }
-        Text("Konark Express", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(reservation.trainName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             Text("PNR", style = MaterialTheme.typography.labelLarge)
             Surface(color = colors.onPrimaryContainer.copy(alpha = .10f), shape = RoundedCornerShape(14.dp)) {
@@ -53,29 +53,66 @@ internal fun PnrDetailsScreen(
         }
         HorizontalDivider(color = colors.onPrimaryContainer.copy(alpha = .22f))
         JourneyRoute(reservation)
-        Text("Journey duration · 36 h 40 min", style = MaterialTheme.typography.labelMedium)
+        val duration = reservation.snapshot?.field("duration") ?: "36 h 40 min"
+        if (duration.isNotBlank()) Text("Journey duration · $duration", style = MaterialTheme.typography.labelMedium)
     }
 
-    PassengerCard(reservation)
-    DetailsCard(DetailMark.JOURNEY, "Journey information", "Travel and reservation details", listOf(
-        "Travel class" to "3A",
-        "Quota" to "General",
-        "Boarding station" to "Bhubaneswar (BBS)",
-        "Reservation up to" to "Mumbai CSMT",
-        "Chart status" to if (reservation.confirmed) "Chart prepared" else "Chart not prepared"
-    ))
-    ReservationCard(reservation)
-    PnrDetailCard {
-        DetailHeading(DetailMark.TICKET, "Ticket information", "Sample fare and booking details")
-        Surface(shape = RoundedCornerShape(14.dp), color = colors.secondaryContainer,
-            contentColor = colors.onSecondaryContainer, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(14.dp)) {
-                Text("Booking fare", style = MaterialTheme.typography.labelLarge)
-                Text("₹1,580", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+    val snapshot = reservation.snapshot
+    if (snapshot == null) {
+        PassengerCard(reservation)
+        DetailsCard(DetailMark.JOURNEY, "Journey information", "Travel and reservation details", listOf(
+            "Travel class" to "3A",
+            "Quota" to "General",
+            "Boarding station" to "Bhubaneswar (BBS)",
+            "Reservation up to" to "Mumbai CSMT",
+            "Chart status" to if (reservation.confirmed) "Chart prepared" else "Chart not prepared"
+        ))
+        ReservationCard(reservation)
+        PnrDetailCard {
+            DetailHeading(DetailMark.TICKET, "Ticket information", "Sample fare and booking details")
+            Surface(shape = RoundedCornerShape(14.dp), color = colors.secondaryContainer,
+                contentColor = colors.onSecondaryContainer, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp)) {
+                    Text("Booking fare", style = MaterialTheme.typography.labelLarge)
+                    Text("₹1,580", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                }
+            }
+            Fact("Booking date", timeLabel(reservation.firstCheckedAt).substringBefore(","))
+            Fact("Ticket type", "E-ticket")
+        }
+    } else {
+        PnrDetailCard {
+            DetailHeading(DetailMark.PASSENGERS, "Passengers")
+            snapshot.passengers.forEach { passenger ->
+                PassengerRow(passenger.number, passenger.booking.takeIf { it.isNotBlank() && it != passenger.current }, passenger.current)
             }
         }
-        Fact("Booking date", timeLabel(reservation.firstCheckedAt).substringBefore(","))
-        Fact("Ticket type", "E-ticket")
+        val facts = listOf(
+            "Travel class" to "journeyClass",
+            "Quota" to "quota",
+            "Boarding station" to "boardingPoint",
+            "Reservation up to" to "reservationUpto",
+            "Chart status" to "chartStatus"
+        ).mapNotNull { (label, field) ->
+            snapshot.field(field).takeIf { it.isNotBlank() }?.let {
+                label to if (field == "chartStatus") railwayTextTime(it) else it
+            }
+        }
+        if (facts.isNotEmpty()) DetailsCard(DetailMark.JOURNEY, "Journey information", "Travel and reservation details", facts)
+        PnrDetailCard {
+            DetailHeading(DetailMark.TICKET, "Ticket information", "Fare and booking details")
+            Surface(shape = RoundedCornerShape(14.dp), color = colors.secondaryContainer,
+                contentColor = colors.onSecondaryContainer, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Booking fare", style = MaterialTheme.typography.labelLarge)
+                    Text(fareLabel(snapshot.field("bookingFare")), style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold)
+                    Fact("Ticket fare", fareLabel(snapshot.field("ticketFare")))
+                }
+            }
+            snapshot.field("bookingDate").takeIf { it.isNotBlank() }?.let { Fact("Booking date", railwayTextTime(it)) }
+            snapshot.field("ticketType").takeIf { it.isNotBlank() }?.let { Fact("Ticket type", it) }
+        }
     }
     PnrAccentCard(colors.tertiaryContainer, colors.onTertiaryContainer) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
@@ -89,6 +126,9 @@ internal fun PnrDetailsScreen(
     }
 }
 
+private fun fareLabel(value: String): String = value.trim().takeIf { it.isNotEmpty() }
+    ?.let { if (it.startsWith("₹")) it else "₹$it" } ?: "Unavailable"
+
 @Composable
 private fun JourneyRoute(reservation: MockReservation) {
     Row(
@@ -96,19 +136,22 @@ private fun JourneyRoute(reservation: MockReservation) {
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        RouteStation("Departure", "Bhubaneswar", reservation.departure, Modifier.weight(1f))
+        val snapshot = reservation.snapshot
+        RouteStation("Departure", reservation.source, snapshot?.let { pnrSchedule(it.field("dateOfJourney"), it.field("departureTime")) }
+            ?: journeyTimeLabel(reservation.departure), Modifier.weight(1f))
         Text("→", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
             modifier = Modifier.clearAndSetSemantics { })
-        RouteStation("Destination", "Mumbai CSMT", reservation.arrival, Modifier.weight(1f))
+        RouteStation("Destination", reservation.destination, snapshot?.let { pnrSchedule(it.field("arrivalDate"), it.field("arrivalTime")) }
+            ?: journeyTimeLabel(reservation.arrival), Modifier.weight(1f))
     }
 }
 
 @Composable
-private fun RouteStation(role: String, name: String, time: ZonedDateTime, modifier: Modifier) {
+private fun RouteStation(role: String, name: String, time: String, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(name, modifier = Modifier.clearAndSetSemantics { contentDescription = "$role: $name" },
             style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Text("${journeyTimeLabel(time)} IST", style = MaterialTheme.typography.bodySmall)
+        Text(time, style = MaterialTheme.typography.bodySmall)
     }
 }
 

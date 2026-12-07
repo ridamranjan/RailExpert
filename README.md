@@ -1,26 +1,69 @@
 # RailExpert
 
-RailExpert is a Kotlin and Jetpack Compose Android app for railway enquiries. The frontend and UI/theme milestones are complete. The current build uses offline catalogs and synthetic enquiries. Backend and API integration is pending.
+RailExpert is an Android app for Indian railway enquiries. Use it to check a PNR, track a running train, look up seats and fares, or check station services and disruptions. The app is built with Kotlin, Jetpack Compose, and Material 3. It includes offline train and station directories, a bundled India basemap, and sample journeys for development.
 
-| Destination | What to try |
+Live enquiries use a RailExpert adapter that calls the RailKit Worker. The supplied adapter runs locally for development. See [SETUP.md](SETUP.md) for the Android build and live adapter setup, or [Architecture](docs/architecture.md) for the implementation and data flow.
+
+## Project status
+
+| Level | Status |
 | --- | --- |
-| Home → PNR | See saved journey cards first. Tap the plus in the compact header to open Add PNR, enter ten digits or try a sample. If the clipboard contains a ten-digit number, the empty field types it in without submitting. A successful check saves the journey and opens details. Copy the full PNR, refresh it, or delete it. Open the Bin from the red icon in the center of the PNR header. Recover or permanently delete binned records, or use the gear to jump to retention in Settings. |
-| Home → Track Train | Search by station pair or use the separate full-width train name or number form with offline suggestions, reuse starter or recent searches, compare departure and arrival cards, and open the 2D timeline or offline geographic map. Switch between simulated NTES, GPS, and Cell Tower modes. |
-| Home → Search Train | Use the calendar and ticket cards to choose an IST journey date and quota, pick stations from offline suggestions, and swap them with the swap button. Results show a date strip and mock availability and fares by class. |
-| Other | Two-column grid with Search Upcoming Trains, Search Station Amenities, Cancelled Ticket, Fare Price Calculator, and Train Delays. A Settings-style header introduces five mock tools. The fare form accepts a train number and a journey date from today onward, with a calendar card and side-by-side class and quota dropdowns. Valid fare requests open a dedicated breakdown. Upcoming Trains and Cancelled Ticket use filter and sort sheets. |
-| Settings | Choose from 20 appearances, 24 palettes, eight background styles, and 32 optional background designs in dropdowns. Palette swatches and design thumbnails preview each option. Background Motion defaults to Static. Animated moves the selected design after a battery-use confirmation. Reset restores System, Ocean, Simplified, no design and Static. Settings also offers clock previews, a PNR Bin retention editor and direct Bin access, and Help & Support placeholders. |
+| 1. Project overview | Completed |
+| 2. Backend and API integration | Completed |
+| 3. UI and Design | Partially completed |
+| 4. Optimization | Optional |
 
-The three feature tabs appear on Home and are hidden in PNR subpages and train or seat search results. Mock enquiries run locally. PNR saves persist on the device and are excluded from Android backup and transfer. Reopening a saved PNR retains its last check and passenger status. Use sample numbers for this prototype. Passenger and train details are synthetic, and the app makes no network requests. Track Train searches a bundled offline catalog of 8,966 station codes and 5,298 train numbers. Route and tracking previews use sample data for selected services. The map displays an offline India basemap and approximate sample station positions. See the [railway data notice](app/src/main/assets/railway/NOTICE.txt) for attribution. GPS, Cell Tower, and route learning are UI previews.
+The backend milestone covers the live enquiry flows in the app and their integration with the adapter. The remaining UI work includes further polish and device testing. The hosted information link in Policies and Legal is currently unavailable.
 
-## Build and verify
+## Home
 
-Open the project in Android Studio with Android SDK 37 and a JDK 25 Gradle runtime. The app supports Android 8.0 (API 26) or later.
+### PNR
+
+- Open **Add PNR** with the plus button. Enter ten digits or use **Try a sample PNR**. When the clipboard contains a ten-digit PNR, the app can fill the field for review before you submit it.
+- A successful check saves the reservation and opens details. Live details show the reported train, route, passenger statuses, and ticket information, including booking fare and ticket fare when available.
+- Open a saved card to see its last successful snapshot. Use **Refresh** to check again. A failed refresh preserves the saved result. The copy action copies the PNR.
+- Deleting a saved PNR moves it to the **Bin**. Open it from Settings to recover or permanently delete a record. Retention defaults to 30 days and can be changed. Saved and binned PNR data stays in app-private storage and is excluded from Android backup and device transfer.
+
+### Track Train
+
+- Choose From and To stations and select **Show Trains** to find direct services. Tap a result card to open its tracker. You can also enter a complete train number, resolve a unique train name, or select a suggestion to open tracking directly.
+- RailExpert reads the timetable and uses the running days and origin departure time to select the latest scheduled run. It uses NTES v1 inside the provider window and attempts RailKit v2 when v1 has no report or the origin date is outside the NTES window. The timetable remains available when live tracking is unavailable.
+- The timeline includes scheduled stops and expandable intermediate stations. The map uses available station coordinates and the bundled India basemap. Only scheduled stops have station markers.
+- Switch to **GPS** for foreground device location and speed when supplied by Android. The app can display an approximate fused or network location while waiting for a satellite fix. **Cell Tower** uses serving cells matched to route stops learned on that device. To learn a route, enable learning in GPS mode while traveling near scheduled stops.
+
+### Search Train
+
+- Select From and To stations, a boarding date, and a quota. Results show direct trains on a separate screen with a date strip and class cards. The timetable verifies that the train serves the stations in order and accounts for trains whose origin departure was on an earlier day.
+- Class cards show RailKit’s seat status, fare, and confirmation estimate when reported. Classes that aren’t offered on the selected segment are omitted. A waitlist prediction is an estimate.
+- Tap a class card to review the train, stations, date, class, and quota. **Open ConfirmTkt** carries those selections in its booking link. **Open IRCTC** opens the official search page for manual entry. The external provider handles login and booking.
+
+## Other railway tools
+
+| Tool | What it shows |
+| --- | --- |
+| **Upcoming Trains** | An eight-hour station board with scheduled and expected arrivals and departures, delays, and platforms. Search by train name or number and filter by movement, delay, or platform. |
+| **Station Amenities** | Reported platform information, waiting and seating facilities, toilets, water, accessibility features, and travel services. Tap a facility tile for details. |
+| **Cancelled Train List** | Full and partial cancellations, diversions, and reschedules. Filter by disruption type, search by train or station, and expand a notice to see the affected segment, reason, or revised departure when reported. |
+| **Fare Price Calculator** | Enter a train and choose stops along its route, or select stations first and choose a direct train. Class and quota selections are independent. The app suggests a scheduled boarding date and displays RailKit’s fare breakdown. |
+| **Train Delays** | Reported arrival and departure averages by station, the reporting period, and the number of completed runs. Missing values are omitted. |
+
+## Settings and support
+
+- **App Theme** offers 20 appearances, 24 palettes, eight background styles, and 32 optional background designs. Changes preview immediately and persist on the device. Background Motion defaults to Static. Animated mode asks for confirmation before moving the chosen design.
+- **Time Format** applies the chosen 12-hour or 24-hour presentation to railway clocks, schedules, and timestamps throughout the app. The app calculates railway dates in India time and shows the clock without a time-zone suffix.
+- **Bin retention** sets how long deleted PNRs stay recoverable. **Go to Bin** opens the saved journey Bin.
+- **Help & Support** includes Policies and Legal, the project license, and third-party notices. Source Code and Report a Bug open GitHub after confirmation when a repository is configured.
+
+## Development
+
+Requirements are Android SDK 37, a JDK 25 Gradle runtime, and a test device or emulator for Android tests. The app supports Android 8.0 and later. Live development additionally needs Node.js and a valid Worker client token on the host.
 
 ```powershell
 .\gradlew.bat :app:assembleDebug :app:testDebugUnitTest
-.\gradlew.bat :app:connectedDebugAndroidTest
 ```
 
-The second command uses a connected device or emulator. UI coverage includes theme choices, animation confirmation, filter and sort sheets, fare estimate navigation, and the PNR Bin shortcut. The debug APK is under `app/build/outputs/apk/debug/`.
+The debug APK is at `app/build/outputs/apk/debug/app-debug.apk`. [SETUP.md](SETUP.md) covers building offline, configuring the adapter, running on a connected phone or emulator, and choosing the right test suite.
 
-See [Architecture](docs/architecture.md) for the screen architecture and planned integration and [LICENSE](LICENSE) for the MIT terms.
+## Attribution
+
+RailExpert’s source is available under the [MIT License](LICENSE). The [railway data and basemap notice](app/src/main/assets/railway/NOTICE.txt) identifies the bundled datasets and their licenses. The app’s License screen includes the project license and third-party notices. RailExpert is an independent railway enquiry app.

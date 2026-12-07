@@ -1,6 +1,45 @@
+import java.net.URI
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+}
+
+val localProperties = Properties().apply {
+    providers.fileContents(rootProject.layout.projectDirectory.file("local.properties"))
+        .asText.orNull?.reader()?.use { load(it) }
+}
+val railKitApiUrl = localProperties.getProperty("railkit.api", "").trim()
+val pnrBackendUrl = localProperties.getProperty("railexpert.backend", "").trim()
+val githubRepoUrl = localProperties.getProperty("github.repo.URL", "").trim().trimEnd('/').removeSuffix(".git")
+
+if (githubRepoUrl.isNotEmpty()) {
+    val uri = runCatching { URI(githubRepoUrl) }.getOrNull()
+    require(uri != null && uri.scheme == "https" && uri.host.equals("github.com", ignoreCase = true) &&
+        uri.port == -1 && uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null &&
+        Regex("/[A-Za-z0-9-]+/[A-Za-z0-9_.-]+").matches(uri.rawPath) &&
+        uri.rawPath.substringAfterLast('/') !in listOf(".", "..")) {
+        "github.repo.URL must be an HTTPS GitHub repository URL."
+    }
+}
+
+if (railKitApiUrl.isNotEmpty()) {
+    val uri = runCatching { URI(railKitApiUrl) }.getOrNull()
+    require(
+        uri != null && uri.scheme.equals("https", ignoreCase = true) &&
+            uri.host != null && uri.rawUserInfo == null &&
+            uri.rawQuery == null && uri.rawFragment == null &&
+            uri.rawPath in listOf("", "/")
+    ) { "railkit.api must be an HTTPS origin." }
+}
+
+if (pnrBackendUrl.isNotEmpty()) {
+    val uri = runCatching { URI(pnrBackendUrl) }.getOrNull()
+    require(uri != null && uri.host != null && uri.rawUserInfo == null &&
+        uri.rawQuery == null && uri.rawFragment == null && uri.rawPath in listOf("", "/") &&
+        (uri.scheme == "https" || (uri.scheme == "http" && uri.host in listOf("10.0.2.2", "127.0.0.1")))
+    ) { "railexpert.backend must be an HTTPS origin or an Android debug loopback origin." }
 }
 
 android {
@@ -17,6 +56,9 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "RAILKIT_API_URL", "\"$railKitApiUrl\"")
+        buildConfigField("String", "PNR_BACKEND_URL", "\"$pnrBackendUrl\"")
+        buildConfigField("String", "GITHUB_REPO_URL", "\"$githubRepoUrl\"")
     }
 
     buildTypes {
@@ -32,6 +74,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_11
     }
     buildFeatures {
+        buildConfig = true
         compose = true
     }
 }

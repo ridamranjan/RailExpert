@@ -9,76 +9,110 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import com.re.railexpert.backend.BackendConfig
+import com.re.railexpert.backend.api.PnrCheckFailure
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 private const val SamplePnr = "0123456789"
 
 @Composable
 internal fun PnrScreen(
     scroll: ScrollState,
-    showBin: Boolean,
-    setShowBin: (Boolean) -> Unit,
     adding: Boolean,
     setAdding: (Boolean) -> Unit,
     openPnr: String?,
     setOpenPnr: (String?) -> Unit,
-    retention: BinRetention,
     binRevision: Int,
-    binChanged: () -> Unit,
-    openRetention: () -> Unit
+    binChanged: () -> Unit
 ) {
     val context = LocalContext.current
     val store = remember(context) { MockPnrStore(context) }
     val focus = LocalFocusManager.current
+    val scope = rememberCoroutineScope()
+    val api = BackendConfig.pnr
+    val addOpen by rememberUpdatedState(adding)
+    var busy by remember { mutableStateOf(false) }
+    var addGeneration by remember { mutableIntStateOf(0) }
+    var refreshError by remember { mutableStateOf<String?>(null) }
     var saved by remember(store) { mutableStateOf(store.all()) }
     var entered by rememberSaveable { mutableStateOf("") }
-    val location = if (showBin) PnrLocation.BIN else PnrLocation.ACTIVE
     var addError by rememberSaveable { mutableStateOf<String?>(null) }
     var validationError by rememberSaveable { mutableStateOf(false) }
     var pendingDelete by rememberSaveable { mutableStateOf<String?>(null) }
-    var clearingBin by rememberSaveable { mutableStateOf(false) }
     val details = saved.firstOrNull { it.pnr == openPnr && it.location == PnrLocation.ACTIVE }
 
-    LaunchedEffect(adding, openPnr, location) { scroll.scrollTo(0) }
+    LaunchedEffect(adding, openPnr) { scroll.scrollTo(0) }
     LaunchedEffect(store, binRevision) { saved = store.all() }
 
     fun closeAdd() {
+        addGeneration++
         setAdding(false)
         entered = ""
         addError = null
         validationError = false
     }
 
-    BackHandler(adding || details != null || location != PnrLocation.ACTIVE) {
-        when {
-            adding -> closeAdd()
-            details != null -> setOpenPnr(null)
-            else -> setShowBin(false)
-        }
+    BackHandler(adding || details != null) {
+        if (adding) closeAdd() else setOpenPnr(null)
     }
 
     fun check(pnr: String) {
+        if (busy) return
         validationError = pnr.length != 10 || pnr.any { it !in '0'..'9' }
         if (validationError) return
-        val result = store.check(pnr)
-        if (result.location != PnrLocation.ACTIVE) {
-            addError = "This PNR is in the Bin. Recover it before opening details."
-            return
+        busy = true
+        val draft = entered
+        val generation = addGeneration
+        scope.launch {
+            try {
+                val existing = store.existing(pnr)
+                val snapshot = if (existing == null && pnr != SamplePnr) api?.check(pnr) else null
+                if (generation != addGeneration || !addOpen || entered != draft) return@launch
+                val result = existing ?: store.check(pnr, snapshot)
+                saved = store.all()
+                if (result.location != PnrLocation.ACTIVE) {
+                    addError = "This PNR is in the Bin. Recover it before opening details."
+                    return@launch
+                }
+                closeAdd()
+                focus.clearFocus()
+                setOpenPnr(result.pnr)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                if (generation == addGeneration && addOpen && entered == draft) {
+                    addError = (failure as? PnrCheckFailure)?.message ?: "Unable to check this PNR. Try again."
+                }
+            } finally {
+                busy = false
+            }
         }
-        saved = store.all()
-        closeAdd()
-        focus.clearFocus()
-        setOpenPnr(result.pnr)
     }
 
     fun perform(action: PnrAction, reservation: MockReservation) {
         when (action) {
-            PnrAction.RECOVER -> {
-                store.recover(reservation.pnr)
-                binChanged()
-                setShowBin(false)
-            }
             PnrAction.DELETE -> pendingDelete = reservation.pnr
-            PnrAction.REFRESH -> store.refresh(reservation.pnr)
+            PnrAction.REFRESH -> {
+                if (busy) return
+                busy = true
+                scope.launch {
+                    try {
+                        val snapshot = if (reservation.pnr == SamplePnr) null else api?.check(reservation.pnr)
+                        if (reservation.snapshot != null && snapshot == null) {
+                            throw PnrCheckFailure("Connect to the PNR backend to refresh this reservation.")
+                        }
+                        store.refresh(reservation.pnr, snapshot)
+                        saved = store.all()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        refreshError = (failure as? PnrCheckFailure)?.message ?: "Unable to refresh this PNR. Try again."
+                    } finally {
+                        busy = false
+                    }
+                }
+            }
             else -> return
         }
         saved = store.all()
@@ -89,6 +123,8 @@ internal fun PnrScreen(
             entered = entered,
             invalid = validationError,
             error = addError,
+            checking = busy,
+            live = api != null,
             onEntry = { value ->
                 entered = value.filter { it in '0'..'9' }.take(10)
                 validationError = false
@@ -100,45 +136,38 @@ internal fun PnrScreen(
         )
         details != null -> PnrDetailsScreen(details, { setOpenPnr(null) }) { perform(it, details) }
         else -> SavedPnrScreen(
-            saved = saved.filter { it.location == location },
-            location = location,
+            saved = saved.filter { it.location == PnrLocation.ACTIVE },
             onAdd = { setAdding(true) },
             onOpen = setOpenPnr,
-            onNavigate = { setShowBin(it == PnrLocation.BIN) },
-            retention = retention,
-            openRetention = openRetention,
-            onAction = ::perform,
-            onClearBin = { clearingBin = true }
+            onAction = ::perform
+        )
+    }
+
+    refreshError?.let { message ->
+        AlertDialog(
+            onDismissRequest = { refreshError = null },
+            title = { Text("PNR refresh") },
+            text = { Text(message) },
+            confirmButton = { TextButton({ refreshError = null }) { Text("OK") } }
         )
     }
 
     val target = saved.firstOrNull { it.pnr == pendingDelete }
-    if (target != null || clearingBin) {
-        val permanent = clearingBin || target?.location == PnrLocation.BIN
-        fun dismiss() {
-            pendingDelete = null
-            clearingBin = false
-        }
+    if (target != null) {
         AlertDialog(
-            onDismissRequest = ::dismiss,
-            title = { Text(if (permanent) "Delete permanently?" else "Move PNR to Bin?") },
-            text = {
-                Text(when {
-                    clearingBin -> "This removes every PNR in the Bin."
-                    permanent -> "This removes the saved journey permanently."
-                    else -> "You can recover this journey from the Bin."
-                })
-            },
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Move PNR to Bin?") },
+            text = { Text("You can recover this journey from the Bin.") },
             confirmButton = {
                 TextButton({
-                    if (permanent) store.purge(target?.pnr) else if (target != null) store.moveToBin(target.pnr)
+                    store.moveToBin(target.pnr)
                     binChanged()
-                    if (openPnr == target?.pnr) setOpenPnr(null)
+                    if (openPnr == target.pnr) setOpenPnr(null)
                     saved = store.all()
-                    dismiss()
-                }) { Text(if (permanent) "Delete permanently" else "Move to Bin") }
+                    pendingDelete = null
+                }) { Text("Move to Bin") }
             },
-            dismissButton = { TextButton(::dismiss) { Text("Cancel") } }
+            dismissButton = { TextButton({ pendingDelete = null }) { Text("Cancel") } }
         )
     }
 }

@@ -1,6 +1,10 @@
 package com.re.railexpert.screen.track
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import com.re.railexpert.screen.common.railwayTime
+import com.re.railexpert.screen.common.railwayTextTime
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -23,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -30,8 +35,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.re.railexpert.ui.RailExpertTheme
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -45,25 +55,68 @@ private val railZone = ZoneId.of("Asia/Kolkata")
 internal fun delayedSampleTime(time: String?): String =
     time?.let { railwayTime(LocalTime.parse(it).plusMinutes(12)) } ?: "—"
 
-private enum class PreviewMode(val label: String, val glyph: TrackGlyph) {
-    NTES("NTES", TrackGlyph.WIFI), CELL("Cell Tower", TrackGlyph.CELL), GPS("GPS", TrackGlyph.GPS);
-    fun next(): PreviewMode = entries[(ordinal + 1) % entries.size]
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun TrackRunScreen(train: SampleTrain, onBack: () -> Unit) {
+internal fun TrackRunScreen(initialTrain: SampleTrain, onBack: () -> Unit, reload: (suspend () -> SampleTrain)? = null) {
+    var train by remember(initialTrain) { mutableStateOf(initialTrain) }
+    val live = train.live
+    val timetable = train.timetable
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val scope = rememberCoroutineScope()
+    var loading by remember { mutableStateOf(false) }
+    var refreshError by remember { mutableStateOf<String?>(null) }
     var showMap by rememberSaveable { mutableStateOf(false) }
     val views = rememberSaveableStateHolder()
-    var mode by rememberSaveable { mutableStateOf(PreviewMode.NTES) }
-    var pendingMode by rememberSaveable { mutableStateOf<PreviewMode?>(null) }
+    var mode by rememberSaveable { mutableStateOf(TrackingMode.NTES) }
+    var pendingMode by rememberSaveable { mutableStateOf<TrackingMode?>(null) }
     var footerExpanded by rememberSaveable { mutableStateOf(false) }
     var learning by rememberSaveable { mutableStateOf(false) }
+    var deviceRefresh by remember { mutableIntStateOf(0) }
+    val context = LocalContext.current
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        deviceRefresh++
+    }
+    fun requestLocation() {
+        permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+    }
+    val device = rememberDeviceReading(train, mode, learning, deviceRefresh)
     var updateCount by rememberSaveable { mutableIntStateOf(0) }
     var reportAt by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()) }
     var nextRefresh by rememberSaveable { mutableLongStateOf(0) }
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     val remaining = ((nextRefresh - now).coerceAtLeast(0) + 999) / 1_000
+    suspend fun refresh() {
+        if (loading) return
+        loading = true
+        try {
+            if (reload != null) {
+                val updated = reload()
+                if (train.live != null && updated.timetable != null) {
+                    refreshError = updated.timetable.note
+                    return
+                }
+                train = updated
+            }
+            updateCount++
+            reportAt = System.currentTimeMillis()
+            refreshError = null
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            refreshError = "Could not update the NTES report."
+        } finally {
+            loading = false
+        }
+    }
+    LaunchedEffect(lifecycle, initialTrain.number, reload != null) {
+        if (reload == null) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                delay(120_000)
+                if (SystemClock.elapsedRealtime() >= nextRefresh) refresh()
+            }
+        }
+    }
     LaunchedEffect(nextRefresh) {
         now = SystemClock.elapsedRealtime()
         while (now < nextRefresh) {
@@ -72,11 +125,21 @@ internal fun TrackRunScreen(train: SampleTrain, onBack: () -> Unit) {
         }
     }
 
-    val currentIndex = (1 + updateCount).coerceAtMost(train.route.lastIndex - 1)
-    val current = train.route[currentIndex]
-    val nextIndex = train.route.indices.first { it > currentIndex && !train.route[it].intermediate }
-    val next = train.route[nextIndex]
-    val originDate = remember { LocalDate.now(railZone).format(DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH)) }
+    val currentIndex = live?.currentIndex ?: if (timetable != null) -1
+        else (1 + updateCount).coerceAtMost((train.route.lastIndex - 1).coerceAtLeast(0))
+    val current = train.route.getOrNull(currentIndex)
+    val mapIndex = when (mode) {
+        TrackingMode.NTES -> currentIndex
+        TrackingMode.GPS -> -1
+        TrackingMode.CELL -> train.route.indexOfFirst { it.station.code == device?.stationCode && !it.intermediate }
+    }
+    val nextIndex = if (timetable != null) -1
+        else train.route.indices.firstOrNull { it > currentIndex && !train.route[it].intermediate } ?: -1
+    val next = train.route.getOrNull(nextIndex)
+    val date = live?.originDate ?: timetable?.originDate ?: LocalDate.now(railZone).takeIf { timetable == null }
+    val originDate = remember(date) {
+        date?.format(DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH))
+    }
 
     RailExpertTheme(darkTheme = true) {
         val colors = MaterialTheme.colorScheme
@@ -90,7 +153,8 @@ internal fun TrackRunScreen(train: SampleTrain, onBack: () -> Unit) {
                         title = {
                             Column {
                                 Text("Train ${train.number}", Modifier.semantics { heading() })
-                                Text(originDate, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                                if (originDate != null) Text(originDate, style = MaterialTheme.typography.labelMedium,
+                                    color = colors.onSurfaceVariant)
                             }
                         },
                         navigationIcon = {
@@ -102,13 +166,14 @@ internal fun TrackRunScreen(train: SampleTrain, onBack: () -> Unit) {
                             val target = mode.next()
                             IconButton(
                                 onClick = {
-                                    if (target == PreviewMode.NTES) {
+                                    if (target == TrackingMode.NTES) {
                                         mode = target
                                         learning = false
                                     } else pendingMode = target
                                 },
                                 modifier = Modifier.semantics {
-                                    contentDescription = "Tracking mode: ${mode.label}. Switch to ${target.label}"
+                                    val selected = if (mode == TrackingMode.NTES) live?.source ?: mode.label else mode.label
+                                    contentDescription = "Tracking mode: $selected. Switch to ${target.label}"
                                 }
                             ) { TrackIcon(mode.glyph) }
                             TextButton({ showMap = !showMap }) { Text(if (showMap) "Timeline" else "Map") }
@@ -119,14 +184,16 @@ internal fun TrackRunScreen(train: SampleTrain, onBack: () -> Unit) {
                 },
                 bottomBar = {
                     TrackRunFooter(
-                        train, current, next, mode, updateCount, reportAt, remaining, footerExpanded, learning,
+                        train, current, next, mode, updateCount, reportAt, remaining, footerExpanded, learning, loading,
+                        refreshError, device,
                         onExpansionChange = { footerExpanded = it }, toggleLearning = { learning = !learning },
                         refresh = {
-                            if (remaining == 0L) {
+                            if (mode != TrackingMode.NTES) {
+                                if (!context.hasPreciseLocation()) requestLocation() else deviceRefresh++
+                            } else if (remaining == 0L && !loading) {
                                 now = SystemClock.elapsedRealtime()
                                 nextRefresh = now + 60_000L
-                                updateCount++
-                                reportAt = System.currentTimeMillis()
+                                scope.launch { refresh() }
                             }
                         }
                     )
@@ -134,7 +201,10 @@ internal fun TrackRunScreen(train: SampleTrain, onBack: () -> Unit) {
             ) { padding ->
                 val body = Modifier.fillMaxSize().padding(padding)
                 if (showMap) {
-                    views.SaveableStateProvider("map") { TrackRouteMap(train, currentIndex, body.padding(12.dp)) }
+                    views.SaveableStateProvider("map") {
+                        TrackRouteMap(train, mapIndex, body.padding(12.dp), device?.position,
+                            cellPosition = mode == TrackingMode.CELL)
+                    }
                 } else {
                     views.SaveableStateProvider("timeline") { TrackTimeline(train, currentIndex, nextIndex, body) }
                 }
@@ -144,12 +214,16 @@ internal fun TrackRunScreen(train: SampleTrain, onBack: () -> Unit) {
             AlertDialog(
                 onDismissRequest = { pendingMode = null },
                 title = { Text("Switch to ${target.label}?") },
-                text = { Text("This preview uses a sample position. It does not access device location or collect cell information.") },
+                text = {
+                    Text(if (target == TrackingMode.GPS) "Use your device’s GPS while this tracker is open."
+                        else "Use serving cell information to locate stops learned with GPS on this device.")
+                },
                 confirmButton = {
                     TextButton({
                         mode = target
                         learning = false
                         pendingMode = null
+                        if (!context.hasPreciseLocation()) requestLocation()
                     }) { Text("Switch") }
                 },
                 dismissButton = { TextButton({ pendingMode = null }) { Text("Cancel") } }
@@ -161,14 +235,17 @@ internal fun TrackRunScreen(train: SampleTrain, onBack: () -> Unit) {
 @Composable
 private fun TrackRunFooter(
     train: SampleTrain,
-    current: TrackStop,
-    next: TrackStop,
-    mode: PreviewMode,
+    current: TrackStop?,
+    next: TrackStop?,
+    mode: TrackingMode,
     count: Int,
     reportAt: Long,
     remaining: Long,
     expanded: Boolean,
     learning: Boolean,
+    loading: Boolean,
+    refreshError: String?,
+    device: DeviceReading?,
     onExpansionChange: (Boolean) -> Unit,
     toggleLearning: () -> Unit,
     refresh: () -> Unit
@@ -203,26 +280,46 @@ private fun TrackRunFooter(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    val status = if (mode == PreviewMode.NTES) "Arrived ${current.station.name}" else "Near ${current.station.name}"
-                    Text(status, style = MaterialTheme.typography.titleMedium)
-                    val update = if (count == 0) "Sample report" else "Sample report refreshed"
-                    Text("${mode.label} · $update", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                    Text("Updated ${railwayTime(Instant.ofEpochMilli(reportAt).atZone(railZone))} IST",
+                    val live = train.live
+                    val timetable = train.timetable
+                    val status = if (mode != TrackingMode.NTES) device?.status ?: "Waiting for ${mode.label}…"
+                        else if (timetable != null) timetable.note
+                        else if (live != null) live.status.ifBlank { current?.station?.name ?: "Position unavailable" }
+                        else if (mode == TrackingMode.NTES) "Arrived ${current?.station?.name}" else "Near ${current?.station?.name}"
+                    Text(railwayTextTime(status), style = MaterialTheme.typography.titleMedium)
+                    val update = when {
+                        mode != TrackingMode.NTES -> "Device location"
+                        loading -> "Updating report…"
+                        live != null -> "Live report"
+                        timetable != null -> "Timetable"
+                        count == 0 -> "Sample report"
+                        else -> "Sample report refreshed"
+                    }
+                    val source = if (mode == TrackingMode.NTES) live?.source ?: mode.label else mode.label
+                    Text("$source · $update", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    val updated = if (live != null) railwayTextTime(live.updated) else if (timetable != null) ""
+                        else railwayTime(Instant.ofEpochMilli(reportAt).atZone(railZone))
+                    if (mode == TrackingMode.NTES && updated.isNotBlank()) Text("Updated $updated",
                         style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                    if (mode == TrackingMode.NTES) refreshError?.let {
+                        Text(it, style = MaterialTheme.typography.labelSmall, color = colors.error)
+                    }
                 }
-                if (mode == PreviewMode.GPS) {
+                if (mode == TrackingMode.GPS && device?.speedKmh != null) {
                     Surface(shape = CircleShape, color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
-                        Text("64 km/h", Modifier.padding(horizontal = 9.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium)
+                        Text("${device.speedKmh} km/h", Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                            style = MaterialTheme.typography.labelMedium)
                     }
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     FilledIconButton(
-                        onClick = refresh, enabled = remaining == 0L,
+                        onClick = refresh, enabled = mode != TrackingMode.NTES || remaining == 0L && !loading,
                         modifier = Modifier.semantics {
-                            contentDescription = if (remaining == 0L) "Refresh live location" else "Refresh available in $remaining seconds"
+                            contentDescription = if (mode != TrackingMode.NTES || remaining == 0L) "Refresh live location"
+                                else "Refresh available in $remaining seconds"
                         }
                     ) { TrackIcon(TrackGlyph.REFRESH) }
-                    if (remaining > 0L) Text("${remaining}s", style = MaterialTheme.typography.labelSmall)
+                    if (mode == TrackingMode.NTES && remaining > 0L) Text("${remaining}s", style = MaterialTheme.typography.labelSmall)
                 }
             }
             AnimatedVisibility(expanded) {
@@ -233,9 +330,10 @@ private fun TrackRunFooter(
                 ) {
                     HorizontalDivider()
                     ProgressTiles(train, current, next)
-                    if (mode == PreviewMode.GPS) {
+                    if (mode == TrackingMode.GPS && train.route.any { !it.intermediate && it.latitude != null && it.longitude != null }) {
                         OutlinedButton(toggleLearning) { Text(if (learning) "Stop learning" else "Learn this route") }
-                        if (learning) Text("Learning preview · no device data collected", style = MaterialTheme.typography.bodySmall)
+                        if (learning) Text("Learning serving cells near scheduled stops on this device.",
+                            style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -244,28 +342,34 @@ private fun TrackRunFooter(
 }
 
 @Composable
-private fun ProgressTiles(train: SampleTrain, current: TrackStop, next: TrackStop) {
+private fun ProgressTiles(train: SampleTrain, current: TrackStop?, next: TrackStop?) {
     val colors = MaterialTheme.colorScheme
     val origin = train.route.first()
     val destination = train.route.last()
-    val progress = (current.distance.toFloat() / destination.distance.coerceAtLeast(1)).coerceIn(0f, 1f)
+    val distance = current?.distance ?: 0
+    val progress = (distance.toFloat() / destination.distance.coerceAtLeast(1)).coerceIn(0f, 1f)
     JourneyTile(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(origin.station.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
             Text(destination.station.name, Modifier.weight(1f), textAlign = TextAlign.End,
                 style = MaterialTheme.typography.titleSmall)
         }
-        Text("${current.distance} / ${destination.distance} km", style = MaterialTheme.typography.bodySmall,
+        val distanceLabel = if (train.timetable != null) "${destination.distance} km" else "$distance / ${destination.distance} km"
+        Text(distanceLabel, style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant)
-        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+        if (train.timetable == null) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
     }
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        JourneyTile(Modifier.weight(1f).fillMaxHeight()) { ArrivalTile("Next stop", next) }
-        JourneyTile(Modifier.weight(1f).fillMaxHeight()) { ArrivalTile("To reach", destination) }
+        if (next != null) JourneyTile(Modifier.weight(1f).fillMaxHeight()) { ArrivalTile("Next stop", next, train.live != null) }
+        JourneyTile(Modifier.weight(1f).fillMaxHeight()) {
+            ArrivalTile("To reach", destination, train.live != null || train.timetable != null)
+        }
     }
+    val delay = train.live?.delay ?: if (train.timetable == null) "12 min" else ""
+    if (delay.isBlank()) return
     Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp),
         color = trackingLate.copy(alpha = .14f), contentColor = trackingLate) {
-        Text("Total delay · 12 min", Modifier.padding(7.dp), textAlign = TextAlign.Center,
+        Text("Total delay · $delay", Modifier.padding(7.dp), textAlign = TextAlign.Center,
             style = MaterialTheme.typography.labelMedium)
     }
 }
@@ -280,9 +384,11 @@ private fun JourneyTile(modifier: Modifier, content: @Composable ColumnScope.() 
 }
 
 @Composable
-private fun ArrivalTile(title: String, stop: TrackStop) {
+private fun ArrivalTile(title: String, stop: TrackStop, live: Boolean) {
     val colors = MaterialTheme.colorScheme
     Text(title, color = colors.primary, style = MaterialTheme.typography.labelMedium)
     Text(stop.station.name, style = MaterialTheme.typography.titleSmall)
-    Text("Expected ${delayedSampleTime(stop.arrival)}", style = MaterialTheme.typography.bodySmall, color = trackingLate)
+    val expected = if (live) com.re.railexpert.screen.common.timetableTime(stop.observedArrival ?: stop.arrival)
+        else delayedSampleTime(stop.arrival)
+    Text("Expected $expected", style = MaterialTheme.typography.bodySmall, color = trackingLate)
 }

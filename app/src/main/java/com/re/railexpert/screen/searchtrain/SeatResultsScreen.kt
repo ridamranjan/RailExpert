@@ -1,8 +1,12 @@
 package com.re.railexpert.screen.searchtrain
 
 import com.re.railexpert.screen.common.railwayTime
+import com.re.railexpert.screen.common.railwayTextTime
 import com.re.railexpert.screen.common.timetableTime
 import android.os.SystemClock
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -19,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -27,9 +32,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.re.railexpert.data.station.StationEntry
+import com.re.railexpert.backend.BackendConfig
 import com.re.railexpert.screen.track.TrackGlyph
 import com.re.railexpert.screen.track.TrackIcon
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -49,13 +56,36 @@ private data class DateRefresh(val day: Long, val revision: Int, val at: Long) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SeatResultsScreen(search: SeatSearch, from: StationEntry, to: StationEntry, onBack: () -> Unit) {
-    val journeys = remember(from, to) { findSeatJourneys(from, to) }
+    val live = remember(from, to, search.quota) {
+        val railway = BackendConfig.track
+        val seats = BackendConfig.seats
+        if (railway != null && seats != null) LiveSeatSearch(railway, seats, from, to, search.quota) else null
+    }
+    var routeAttempt by remember { mutableIntStateOf(0) }
+    val liveTrains by produceState<Result<List<SeatJourney>>?>(null, live, routeAttempt) {
+        value = null
+        if (live != null) {
+            value = try {
+                Result.success(live.journeys())
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                Result.failure(failure)
+            }
+        }
+    }
+    val samples = remember(from, to) { findSeatJourneys(from, to) }
+    val candidates = if (live == null) samples else liveTrains?.getOrNull().orEmpty()
     val dates = remember(search.day) {
         val first = maxOf(LocalDate.now(searchRailZone), search.day.minusDays(3))
         List(14) { first.plusDays(it.toLong()) }
     }
     var selected by rememberSaveable { mutableLongStateOf(search.day.toEpochDay()) }
     val date = LocalDate.ofEpochDay(selected)
+    var booking by remember { mutableStateOf<SeatBooking?>(null) }
+    val journeys = candidates.filter { journey ->
+        live?.knownSchedule(journey)?.let { it.classes.isNotEmpty() && it.runsOn(date) } ?: true
+    }
     var refreshHistory by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     val reports = remember(refreshHistory) { refreshHistory.map(DateRefresh::decode).associateBy(DateRefresh::day) }
     val daysScroll = rememberLazyListState(initialFirstVisibleItemIndex = dates.indexOf(date).coerceAtLeast(0))
@@ -88,7 +118,7 @@ internal fun SeatResultsScreen(search: SeatSearch, from: StationEntry, to: Stati
                                     if (elapsed >= refreshAt) {
                                         refreshAt = elapsed + 60_000L
                                         val visible = daysScroll.layoutInfo.visibleItemsInfo.mapNotNull { dates.getOrNull(it.index) }
-                                            .map(LocalDate::toEpochDay).ifEmpty { listOf(selected) }
+                                            .map(LocalDate::toEpochDay).plus(selected).distinct()
                                         val changed = reports.toMutableMap()
                                         val checkedAt = System.currentTimeMillis()
                                         visible.forEach { day ->
@@ -97,7 +127,7 @@ internal fun SeatResultsScreen(search: SeatSearch, from: StationEntry, to: Stati
                                         refreshHistory = ArrayList(changed.values.map(DateRefresh::encode))
                                     }
                                 },
-                                enabled = journeys.isNotEmpty() && cooldown == 0L,
+                                enabled = candidates.isNotEmpty() && cooldown == 0L,
                                 modifier = Modifier.semantics { contentDescription = "Refresh availability" }
                             ) { TrackIcon(TrackGlyph.REFRESH) }
                         },
@@ -111,11 +141,15 @@ internal fun SeatResultsScreen(search: SeatSearch, from: StationEntry, to: Stati
                     ) {
                         LazyRow(state = daysScroll) {
                             items(dates, key = LocalDate::toEpochDay) { day ->
-                                val revision = reports[day.toEpochDay()]?.revision ?: 0
-                                val summary = journeys.asSequence().flatMap { journey ->
+                                val refresh = reports[day.toEpochDay()]
+                                val revision = refresh?.revision ?: 0
+                                LaunchedEffect(live, candidates, day, refresh) {
+                                    if (live != null) live.checkSummary(candidates, day, refresh?.at ?: 0L)
+                                }
+                                val summary = if (live != null) live.summary(day) else journeys.asSequence().flatMap { journey ->
                                     journey.classes.asSequence().map { seatPreview(journey, it, search.quota, day, revision).status }
                                 }.minByOrNull(MockSeatStatus::ordinal)
-                                SeatDate(day, day == date, summary) { selected = day.toEpochDay() }
+                                SeatDate(day, day == date, summary, live != null) { selected = day.toEpochDay() }
                             }
                         }
                     }
@@ -127,17 +161,79 @@ internal fun SeatResultsScreen(search: SeatSearch, from: StationEntry, to: Stati
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                if (journeys.isEmpty()) item { Text("No direct trains in the mock timetable for this route.") }
+                when {
+                    live != null && liveTrains == null -> item { CircularProgressIndicator() }
+                    live != null && liveTrains?.isFailure == true -> item {
+                        Text("Could not load trains for this route.")
+                        OutlinedButton({ routeAttempt++ }) { Text("Retry") }
+                    }
+                    journeys.isEmpty() -> item {
+                        Text(if (live == null) "No direct trains in the mock timetable for this route."
+                            else "No bookable direct trains found for this date.")
+                    }
+                }
                 items(journeys, key = { it.train.number }) { journey ->
-                    SeatJourneyCard(journey, from, to, search.quota, date, reports[selected])
+                    SeatJourneyCard(journey, from, to, search.quota, date, reports[selected], live) { cabin ->
+                        booking = SeatBooking(journey.train.number, journey.train.name, from.canonicalCode,
+                            to.canonicalCode, date, cabin, search.quota)
+                    }
                 }
             }
         }
     }
+    booking?.let { selection -> SeatBookingDialog(selection) { booking = null } }
+}
+
+internal data class SeatBooking(
+    val number: String, val name: String, val from: String, val to: String,
+    val date: LocalDate, val cabin: String, val quota: SeatQuota
+) {
+    val confirmTktUrl: Uri
+        get() = Uri.Builder().scheme("https").authority("www.confirmtkt.com")
+            .appendPath("rbooking").appendPath("seat-availability")
+            .appendPath(number).appendPath(from).appendPath(to).appendPath(cabin).appendPath(quota.name)
+            .appendPath(date.format(DateTimeFormatter.ofPattern("dd-MM-uuuu", Locale.ROOT)))
+            .build()
 }
 
 @Composable
-private fun SeatDate(day: LocalDate, active: Boolean, status: MockSeatStatus?, select: () -> Unit) {
+private fun SeatBookingDialog(booking: SeatBooking, dismiss: () -> Unit) {
+    val context = LocalContext.current
+    val date = booking.date.format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.getDefault()))
+    var error by remember(booking) { mutableStateOf<String?>(null) }
+    fun open(url: Uri) {
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, url))
+            dismiss()
+        } catch (_: ActivityNotFoundException) {
+            error = "No browser or booking app is available to open this link."
+        }
+    }
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text("Continue to booking?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("${booking.number} · ${booking.name}", fontWeight = FontWeight.SemiBold)
+                Text("${booking.from} → ${booking.to} · $date")
+                Text("${booking.cabin} · ${booking.quota.label} (${booking.quota.name})")
+                Text("ConfirmTkt opens with these journey details. You can also enter them on IRCTC.")
+                TextButton({ open(Uri.parse("https://www.irctc.co.in/nget/train-search")) },
+                    contentPadding = PaddingValues(0.dp)) {
+                    Text("Open IRCTC")
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton({ open(booking.confirmTktUrl) }) { Text("Open ConfirmTkt") }
+        },
+        dismissButton = { TextButton(dismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+private fun SeatDate(day: LocalDate, active: Boolean, status: MockSeatStatus?, live: Boolean, select: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val format = remember { DateTimeFormatter.ofPattern("EEE, d MMM", Locale.getDefault()) }
     val label = day.format(format)
@@ -149,7 +245,7 @@ private fun SeatDate(day: LocalDate, active: Boolean, status: MockSeatStatus?, s
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(label, Modifier.padding(top = 10.dp), fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
-            Text(status?.dateLabel ?: "No sample trains", Modifier.padding(top = 4.dp, bottom = 8.dp),
+            Text(status?.dateLabel ?: if (live) "No data yet" else "No sample trains", Modifier.padding(top = 4.dp, bottom = 8.dp),
                 style = MaterialTheme.typography.labelMedium, color = status?.accent(background) ?: text)
             Box(Modifier.width(80.dp).height(3.dp).background(if (active) colors.primary else Color.Transparent, RoundedCornerShape(2.dp)))
         }
@@ -158,9 +254,24 @@ private fun SeatDate(day: LocalDate, active: Boolean, status: MockSeatStatus?, s
 
 @Composable
 private fun SeatJourneyCard(
-    journey: SeatJourney, from: StationEntry, to: StationEntry, quota: SeatQuota, date: LocalDate, refresh: DateRefresh?
+    journey: SeatJourney, from: StationEntry, to: StationEntry, quota: SeatQuota, date: LocalDate, refresh: DateRefresh?,
+    live: LiveSeatSearch?, onBooking: (String) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    var timetableError by remember(journey.train.number) { mutableStateOf(false) }
+    val schedule = live?.knownSchedule(journey)
+    LaunchedEffect(live, journey, refresh) {
+        if (live != null) {
+            timetableError = false
+            try {
+                live.schedule(journey, refresh?.at ?: 0L)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                timetableError = true
+            }
+        }
+    }
     Surface(
         modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = colors.surface,
         border = BorderStroke(1.dp, colors.outlineVariant)
@@ -178,9 +289,24 @@ private fun SeatJourneyCard(
                     SeatIdentifier(to.code, to.name)
                 }
             }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(journey.classes, key = { it }) { cabin ->
-                    ClassSeatCard(cabin, quota, seatPreview(journey, cabin, quota, date, refresh?.revision ?: 0), refresh?.at)
+            if (live != null && schedule == null) {
+                Text(if (timetableError) "Could not verify the timetable. Use refresh to retry." else "Checking timetable…",
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            } else {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(schedule?.classes ?: journey.classes, key = { it }) { cabin ->
+                        if (live == null) {
+                            ClassSeatCard(cabin, quota, seatPreview(journey, cabin, quota, date, refresh?.revision ?: 0),
+                                refresh?.at, onBooking = { onBooking(cabin) })
+                        } else {
+                            LaunchedEffect(live, journey, cabin, date, refresh) {
+                                live.check(journey, cabin, date, refresh?.at ?: 0L)
+                            }
+                            val result = live.result(journey, cabin, date)
+                            ClassSeatCard(cabin, quota, result?.quote, result?.checkedAt, live = true, message = result?.message,
+                                onBooking = { onBooking(cabin) })
+                        }
+                    }
                 }
             }
         }
@@ -211,27 +337,33 @@ internal fun SeatIdentifier(code: String, label: String, train: Boolean = false)
 }
 
 @Composable
-private fun ClassSeatCard(cabin: String, quota: SeatQuota, seats: MockSeat, refreshedAt: Long?) {
+private fun ClassSeatCard(cabin: String, quota: SeatQuota, seats: MockSeat?, refreshedAt: Long?,
+                          live: Boolean = false, message: String? = null, onBooking: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val accent = seats.status.accent(colors.surfaceContainer)
+    val accent = seats?.status?.accent(colors.surfaceContainer) ?: colors.onSurfaceVariant
     val background = lerp(colors.surfaceContainer, accent, .14f)
     Surface(
+        onClick = onBooking,
         modifier = Modifier.width(184.dp), shape = RoundedCornerShape(16.dp),
         color = background, border = BorderStroke(1.dp, lerp(colors.outlineVariant, accent, .42f))
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)) {
                 Text("$cabin · ${quota.name}", Modifier.weight(1f), fontWeight = FontWeight.Bold)
-                Text("₹${seats.fare}")
+                seats?.fare?.let { Text("₹$it") }
             }
-            Text(seats.label, fontWeight = FontWeight.SemiBold, color = seats.status.accent(background))
-            seats.chance?.let {
+            Text(railwayTextTime(seats?.label ?: message ?: "Checking availability…"), fontWeight = FontWeight.SemiBold,
+                color = seats?.status?.accent(background) ?: colors.onSurfaceVariant)
+            seats?.chance?.let {
                 Surface(shape = RoundedCornerShape(8.dp), color = colors.secondaryContainer, contentColor = colors.onSecondaryContainer) {
                     Text("$it% Chance", Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium)
                 }
             }
-            Text(if (refreshedAt == null) "Sample availability" else "Sample checked ${railwayTime(Instant.ofEpochMilli(refreshedAt).atZone(searchRailZone), withSeconds = true)} IST",
-                style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            val timestamp = refreshedAt?.let { railwayTime(Instant.ofEpochMilli(it).atZone(searchRailZone), withSeconds = true) }
+            val note = if (live) {
+                if (seats == null) null else message ?: timestamp?.let { "Checked $it" }
+            } else if (timestamp == null) "Sample availability" else "Sample checked $timestamp"
+            if (note != null) Text(railwayTextTime(note), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
         }
     }
 }
@@ -243,5 +375,6 @@ private fun MockSeatStatus.accent(background: Color): Color {
         MockSeatStatus.FEW -> if (dark) Color(0xFFFFC98A) else Color(0xFF844500)
         MockSeatStatus.RAC -> if (dark) Color(0xFFBEC6FF) else Color(0xFF384995)
         MockSeatStatus.WAITLIST -> if (dark) Color(0xFFFFB2A7) else Color(0xFF9A301D)
+        MockSeatStatus.UNAVAILABLE, MockSeatStatus.UNKNOWN -> if (dark) Color(0xFFE0E0E0) else Color(0xFF505050)
     }
 }

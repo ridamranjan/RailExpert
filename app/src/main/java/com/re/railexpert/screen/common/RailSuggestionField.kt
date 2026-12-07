@@ -33,7 +33,8 @@ internal fun RailSuggestionField(
     suggestions: (String) -> List<RailSuggestion>,
     modifier: Modifier = Modifier,
     hint: String? = null,
-    submit: (() -> Unit)? = null
+    submit: (() -> Unit)? = null,
+    onSelect: ((RailSuggestion) -> Unit)? = null
 ) {
     val focus = LocalFocusManager.current
     var focused by remember { mutableStateOf(false) }
@@ -99,7 +100,7 @@ internal fun RailSuggestionField(
                         }
                     },
                     onClick = {
-                        edit(match.value)
+                        if (onSelect == null) edit(match.value) else onSelect(match)
                         expanded = false
                         focus.clearFocus()
                     },

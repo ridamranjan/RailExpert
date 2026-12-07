@@ -16,8 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import com.re.railexpert.screen.others.cancelledticket.CancelledTicketCard
-import com.re.railexpert.screen.others.cancelledticket.CancelledTicketScreen
+import com.re.railexpert.screen.others.cancelledtrains.CancelledTrainListCard
+import com.re.railexpert.screen.others.cancelledtrains.CancelledTrainListScreen
 import com.re.railexpert.screen.others.farepricecalculator.FarePriceCalculatorCard
 import com.re.railexpert.screen.others.farepricecalculator.FarePriceCalculatorScreen
 import com.re.railexpert.screen.others.stationamenities.StationAmenitiesCard
@@ -40,7 +40,7 @@ internal fun OthersHomeScreen() {
             when (selected) {
                 OtherRoute.UPCOMING -> UpcomingTrainsScreen(close)
                 OtherRoute.AMENITIES -> StationAmenitiesScreen(close)
-                OtherRoute.CANCELLATIONS -> CancelledTicketScreen(close)
+                OtherRoute.CANCELLATIONS -> CancelledTrainListScreen(close)
                 OtherRoute.FARE -> FarePriceCalculatorScreen(close)
                 OtherRoute.DELAYS -> TrainDelaysScreen(close)
             }
@@ -60,7 +60,7 @@ internal fun OthersHomeScreen() {
             }
             item(key = "upcoming") { UpcomingTrainsCard { route = OtherRoute.UPCOMING } }
             item(key = "amenities") { StationAmenitiesCard { route = OtherRoute.AMENITIES } }
-            item(key = "cancellations") { CancelledTicketCard { route = OtherRoute.CANCELLATIONS } }
+            item(key = "cancellations") { CancelledTrainListCard { route = OtherRoute.CANCELLATIONS } }
             item(key = "fare") { FarePriceCalculatorCard { route = OtherRoute.FARE } }
             item(key = "delays") { TrainDelaysCard { route = OtherRoute.DELAYS } }
         }

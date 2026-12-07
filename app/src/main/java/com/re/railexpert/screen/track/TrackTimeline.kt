@@ -107,8 +107,10 @@ internal fun TrackTimeline(train: SampleTrain, current: Int, next: Int, modifier
                         verticalArrangement = Arrangement.spacedBy(9.dp)) {
                         Text(stop.station.name, style = MaterialTheme.typography.titleLarge)
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            StopTiming("Arrival", stop.arrival, selectedIndex, current, next, Modifier.weight(1f))
-                            StopTiming("Departure", stop.departure, selectedIndex, current, next, Modifier.weight(1f))
+                            StopTiming("Arrival", stop.arrival, stop.observedArrival, train.live != null,
+                                selectedIndex, current, next, Modifier.weight(1f))
+                            StopTiming("Departure", stop.departure, stop.observedDeparture, train.live != null,
+                                selectedIndex, current, next, Modifier.weight(1f))
                         }
                         Text(if (following.isEmpty()) "No following intermediate stations" else "Following intermediate stations",
                             style = MaterialTheme.typography.titleSmall)
@@ -133,7 +135,8 @@ private fun LazyListScope.addTimelineStop(
     train: SampleTrain, index: Int, current: Int, next: Int, open: (() -> Unit)? = null
 ) {
     item(key = "station-$index") {
-        TimelineStop(train.route[index], stateFor(index, current, next), index == 0, index == train.route.lastIndex, open)
+        TimelineStop(train.route[index], stateFor(index, current, next), index == 0, index == train.route.lastIndex,
+            train.live != null, open)
     }
 }
 
@@ -173,7 +176,7 @@ private fun PassingStations(count: Int, open: Boolean, currentStation: String?, 
 }
 
 @Composable
-private fun TimelineStop(stop: TrackStop, state: StopState, origin: Boolean, end: Boolean, open: (() -> Unit)?) {
+private fun TimelineStop(stop: TrackStop, state: StopState, origin: Boolean, end: Boolean, live: Boolean, open: (() -> Unit)?) {
     val colors = MaterialTheme.colorScheme
     val marker = when {
         state == StopState.CURRENT -> if (stop.intermediate) StopMarker.CURRENT_PASS else StopMarker.CURRENT
@@ -190,7 +193,8 @@ private fun TimelineStop(stop: TrackStop, state: StopState, origin: Boolean, end
             .padding(horizontal = 16.dp, vertical = if (stop.intermediate) 10.dp else 16.dp),
         verticalAlignment = Alignment.Top
     ) {
-        TimeCell(stop.arrival, if (origin) "Start" else null, state, Modifier.weight(1f).padding(end = 19.dp))
+        TimeCell(stop.arrival, stop.observedArrival, if (origin) "Start" else null, state, live,
+            Modifier.weight(1f).padding(end = 19.dp))
         Column(Modifier.weight(2f).padding(end = 7.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(stop.station.name, color = Color.White,
                 style = if (stop.intermediate) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium)
@@ -202,7 +206,7 @@ private fun TimelineStop(stop: TrackStop, state: StopState, origin: Boolean, end
                 Text(state.caption, style = MaterialTheme.typography.labelMedium, color = colors.primary)
             }
         }
-        TimeCell(stop.departure, if (end) "End" else null, state, Modifier.weight(1f), Alignment.End)
+        TimeCell(stop.departure, stop.observedDeparture, if (end) "End" else null, state, live, Modifier.weight(1f), Alignment.End)
     }
 }
 
@@ -215,24 +219,28 @@ private fun StopTag(label: String) {
 }
 
 @Composable
-private fun TimeCell(scheduled: String?, fallback: String?, state: StopState, modifier: Modifier, align: Alignment.Horizontal = Alignment.Start) {
+private fun TimeCell(scheduled: String?, observed: String?, fallback: String?, state: StopState, live: Boolean,
+                     modifier: Modifier, align: Alignment.Horizontal = Alignment.Start) {
     val showObservation = scheduled != null && state != StopState.UPCOMING
     Column(modifier, horizontalAlignment = align, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(timetableTime(scheduled ?: fallback), style = MaterialTheme.typography.bodyMedium, color = Color.White)
         if (showObservation || fallback == null) {
-            Text(if (showObservation) delayedSampleTime(scheduled) else "—", style = MaterialTheme.typography.bodySmall,
+            val actual = if (!showObservation) "—" else if (live) timetableTime(observed) else delayedSampleTime(scheduled)
+            Text(actual, style = MaterialTheme.typography.bodySmall,
                 color = if (showObservation) trackingLate else MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
 @Composable
-private fun StopTiming(label: String, scheduled: String?, index: Int, current: Int, next: Int, modifier: Modifier) {
+private fun StopTiming(label: String, scheduled: String?, observed: String?, live: Boolean,
+                       index: Int, current: Int, next: Int, modifier: Modifier) {
+    val actual = if (live) timetableTime(observed) else delayedSampleTime(scheduled)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, style = MaterialTheme.typography.titleSmall)
-        Text("Scheduled ${scheduled ?: "—"}", style = MaterialTheme.typography.bodySmall)
-        Text("Actual ${if (index <= current) delayedSampleTime(scheduled) else "—"}", style = MaterialTheme.typography.bodySmall)
-        if (index == next) Text("Estimated ${delayedSampleTime(scheduled)}", color = trackingLate,
+        Text("Scheduled ${timetableTime(scheduled)}", style = MaterialTheme.typography.bodySmall)
+        Text("Actual ${if (index <= current) actual else "—"}", style = MaterialTheme.typography.bodySmall)
+        if (index == next) Text("Estimated $actual", color = trackingLate,
             style = MaterialTheme.typography.bodySmall)
     }
 }

@@ -21,6 +21,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.re.railexpert.BackBubble
 import com.re.railexpert.R
+import com.re.railexpert.backend.BackendConfig
+import com.re.railexpert.backend.api.TrackApi
 import com.re.railexpert.screen.common.RailSuggestion
 import com.re.railexpert.screen.common.RailSuggestionField
 import com.re.railexpert.screen.common.RecentSearchRow
@@ -29,6 +31,7 @@ import com.re.railexpert.data.station.StationCatalog
 import com.re.railexpert.data.train.TrainCatalog
 import com.re.railexpert.data.train.TrainEntry
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 
 
@@ -67,10 +70,26 @@ private fun TrackDirectoryScreen(catalogs: TrackCatalogs, onSubscreen: (Boolean,
     val from = pair?.substringBefore('/')?.let(catalogs.stations::byCode)
     val to = pair?.substringAfter('/')?.let(catalogs.stations::byCode)
     val directoryTrain = trainNumber?.let(catalogs.trains::byCode)
-    val routeOpen = directoryTrain != null || from != null && to != null
+    val api = BackendConfig.track
+    var pairAttempt by remember { mutableIntStateOf(0) }
+    val pairResult by key(pair) {
+        produceState<Result<List<PairResult>>?>(null, api, from, to, pairAttempt) {
+            value = null
+            if (api != null && from != null && to != null) {
+                value = try {
+                    Result.success(api.pairResults(from, to))
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    Result.failure(failure)
+                }
+            }
+        }
+    }
+    val routeOpen = trainNumber != null || from != null && to != null
     val pages = rememberSaveableStateHolder()
     val focus = LocalFocusManager.current
-    SideEffect { onSubscreen(routeOpen, train != null) }
+    SideEffect { onSubscreen(routeOpen, trainNumber != null && (api != null || train != null)) }
 
     fun goBack() {
         if (trainNumber != null) trainNumber = null else pair = null
@@ -85,9 +104,14 @@ private fun TrackDirectoryScreen(catalogs: TrackCatalogs, onSubscreen: (Boolean,
     BackHandler(routeOpen, onBack = ::goBack)
 
     when {
+        trainNumber != null && api != null -> key(trainNumber) {
+            LiveTrackScreen(requireNotNull(trainNumber), api, ::goBack)
+        }
         train != null -> key(train.number) { TrackRunScreen(train, onBack = ::goBack) }
         directoryTrain != null -> TrainDirectoryDetails(directoryTrain, ::goBack)
-        from != null && to != null -> StationPairResults(from, to, onBack = ::goBack) { open(it.number) }
+        from != null && to != null -> StationPairResults(
+            from, to, api != null, pairResult, retry = { pairAttempt++ }, onBack = ::goBack, open = ::open
+        )
         else -> pages.SaveableStateProvider("search") {
             TrackSearchScreen(
                 catalogs = catalogs,
@@ -125,9 +149,10 @@ private fun TrackSearchScreen(
         }
     }
     fun searchTrain() {
-        val train = catalogs.trains.resolve(query) ?: catalogs.trains.suggest(query).singleOrNull()
-        if (train == null) error = "Choose a matching train or enter its number."
-        else { error = null; open(train.number) }
+        val number = query.trim().takeIf { BackendConfig.track != null && it.matches(Regex("[0-9]{5}")) }
+            ?: (catalogs.trains.resolve(query) ?: catalogs.trains.suggest(query).singleOrNull())?.number
+        if (number == null) error = "Choose a matching train or enter its number."
+        else { error = null; open(number) }
     }
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -173,10 +198,20 @@ private fun TrackSearchScreen(
             }
             TrackPanel {
                 RailSuggestionField(
-                    "Train name or number", query, { query = it; error = null }, "Trains",
+                    "Train name or number", query, { entered ->
+                        query = entered
+                        error = null
+                        if (BackendConfig.track != null) {
+                            val text = entered.trim()
+                            val number = text.takeIf { it.matches(Regex("[0-9]{5}")) }
+                                ?: catalogs.trains.resolve(text)?.number
+                            number?.let(open)
+                        }
+                    }, "Trains",
                     suggestions = { value -> catalogs.trains.suggest(value).map { RailSuggestion(it.number, it.name, it.label) } },
                     modifier = Modifier.fillMaxWidth(),
-                    submit = ::searchTrain
+                    submit = ::searchTrain,
+                    onSelect = { query = it.value; error = null; open(it.code) }
                 )
                 Button(::searchTrain, Modifier.fillMaxWidth(), enabled = query.isNotBlank()) {
                     Text("Search")
@@ -197,6 +232,45 @@ private fun TrackSearchScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveTrackScreen(number: String, api: TrackApi, onBack: () -> Unit) {
+    var attempt by remember { mutableIntStateOf(0) }
+    val result by produceState<Result<Pair<SampleTrain, TrackLookup>>?>(null, number, attempt) {
+        value = null
+        value = try {
+            val lookup = api.lookup(number)
+            val train = try {
+                lookup.report()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                lookup.fallback((failure as? java.io.IOException)?.message ?: "Could not read the NTES report.")
+            }
+            Result.success(train to lookup)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Result.failure(failure)
+        }
+    }
+    val loaded = result?.getOrNull()
+    if (loaded != null) {
+        val (run, lookup) = loaded
+        TrackRunScreen(run, onBack, reload = lookup::report)
+    } else {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            BackBubble("Back", onBack)
+            Text("Train $number", style = MaterialTheme.typography.titleLarge)
+            if (result == null) CircularProgressIndicator()
+            else {
+                Text(result?.exceptionOrNull()?.takeIf { it is java.io.IOException }?.message
+                    ?: "Could not load the NTES report.")
+                OutlinedButton({ attempt++ }) { Text("Retry") }
             }
         }
     }

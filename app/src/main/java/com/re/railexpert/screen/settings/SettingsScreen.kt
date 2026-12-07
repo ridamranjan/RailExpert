@@ -29,9 +29,10 @@ import com.re.railexpert.screen.common.SearchGlyph
 import com.re.railexpert.screen.common.SearchIcon
 import com.re.railexpert.screen.pnr.BinRetention
 import com.re.railexpert.screen.pnr.BinRetentionCard
+import com.re.railexpert.screen.pnr.MockPnrStore
 import com.re.railexpert.ui.ThemePreferences
 
-internal enum class SettingsPage { HOME, THEME, SUPPORT }
+internal enum class SettingsPage { HOME, THEME, SUPPORT, BIN, POLICIES, LICENSE }
 
 @Composable
 internal fun SettingsScreen(
@@ -42,12 +43,20 @@ internal fun SettingsScreen(
     clockFormat: ClockFormat,
     changeClock: (ClockFormat) -> Unit,
     retention: BinRetention,
-    highlightRetention: Boolean,
     openRetention: () -> Unit,
-    openBin: () -> Unit
+    pnrStore: MockPnrStore,
+    binRevision: Int,
+    binChanged: () -> Unit
 ) {
-    val back = { navigate(SettingsPage.HOME) }
+    val back = {
+        navigate(if (page == SettingsPage.POLICIES || page == SettingsPage.LICENSE) SettingsPage.SUPPORT
+            else SettingsPage.HOME)
+    }
     BackHandler(page != SettingsPage.HOME, onBack = back)
+    if (page == SettingsPage.POLICIES) {
+        PoliciesLegalScreen(back)
+        return
+    }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         key(page) {
             Column(
@@ -62,7 +71,7 @@ internal fun SettingsScreen(
                             navigate(SettingsPage.THEME)
                         }
                         TimeFormatCard(clockFormat, changeClock)
-                        BinRetentionCard(retention, highlightRetention, openRetention, openBin)
+                        BinRetentionCard(retention, openRetention) { navigate(SettingsPage.BIN) }
                         SettingsRow("Help & Support", "Policies, issues and project information", SettingsGlyph.HELP) {
                             navigate(SettingsPage.SUPPORT)
                         }
@@ -71,10 +80,19 @@ internal fun SettingsScreen(
                         BackBubble("Back", back)
                         AppThemeScreen(theme, changeTheme)
                     }
+                    SettingsPage.BIN -> BinScreen(pnrStore, binRevision, binChanged, back)
                     SettingsPage.SUPPORT -> {
                         BackBubble("Back", back)
-                        HelpSupportScreen()
+                        HelpSupportScreen(
+                            openPolicies = { navigate(SettingsPage.POLICIES) },
+                            openLicense = { navigate(SettingsPage.LICENSE) }
+                        )
                     }
+                    SettingsPage.LICENSE -> {
+                        BackBubble("Back", back)
+                        LicenseScreen()
+                    }
+                    SettingsPage.POLICIES -> Unit
                 }
             }
         }
@@ -87,10 +105,7 @@ private fun TimeFormatCard(current: ClockFormat, changeClock: (ClockFormat) -> U
     Panel {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SettingsMark(SettingsGlyph.CLOCK)
-            Column {
-                Section("Time Format")
-                Text("Railway times in IST", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-            }
+            Section("Time Format")
         }
         Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             ClockFormat.entries.forEach { format ->

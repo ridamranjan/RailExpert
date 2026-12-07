@@ -29,7 +29,7 @@ private val snapshotFormat = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH
 @Composable
 internal fun sampleTime(at: Long): String {
     val time = Instant.ofEpochMilli(at).atZone(otherRailZone)
-    return "${snapshotFormat.format(time)}, ${railwayTime(time, withSeconds = true)} IST"
+    return "${snapshotFormat.format(time)}, ${railwayTime(time, withSeconds = true)}"
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

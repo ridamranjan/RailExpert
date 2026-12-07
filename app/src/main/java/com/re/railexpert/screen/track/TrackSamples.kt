@@ -9,14 +9,20 @@ internal data class TrackStop(
     val day: Int = 1,
     val platform: String? = null,
     val intermediate: Boolean = false,
-    val distance: Int = 0
+    val distance: Int = 0,
+    val observedArrival: String? = null,
+    val observedDeparture: String? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null
 )
 
 internal data class SampleTrain(
     val number: String,
     val name: String,
     val route: List<TrackStop>,
-    val serviceType: String = "Express"
+    val serviceType: String = "Express",
+    val live: LiveTrackReport? = null,
+    val timetable: TrackTimetable? = null
 ) {
     val label get() = "$number · $name"
 
@@ -26,6 +32,18 @@ internal data class SampleTrain(
         return if (start >= 0 && end > start) route[start] to route[end] else null
     }
 }
+
+internal data class TrackTimetable(val originDate: java.time.LocalDate?, val note: String)
+
+internal data class LiveTrackReport(
+    val originDate: java.time.LocalDate,
+    val currentIndex: Int,
+    val status: String,
+    val updated: String,
+    val delay: String,
+    val journeyStatus: String,
+    val source: String = "NTES"
+)
 
 private val bhubaneswar = StationEntry("BBS", "Bhubaneswar")
 private val khurdaRoad = StationEntry("KUR", "Khurda Road")

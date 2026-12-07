@@ -30,11 +30,12 @@ internal fun <T> OptionDropdown(
     var expanded by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(16.dp)
-    ExposedDropdownMenuBox(expanded, onExpandedChange = { expanded = it }, modifier = modifier) {
+    ExposedDropdownMenuBox(expanded && options.isNotEmpty(),
+        onExpandedChange = { expanded = it && options.isNotEmpty() }, modifier = modifier) {
         OutlinedTextField(
             value = selectedLabel,
             onValueChange = {},
-            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = options.isNotEmpty()),
             readOnly = true,
             singleLine = true,
             label = { Text(label) },
@@ -48,7 +49,7 @@ internal fun <T> OptionDropdown(
             )
         )
         ExposedDropdownMenu(
-            expanded = expanded,
+            expanded = expanded && options.isNotEmpty(),
             matchAnchorWidth = matchAnchorWidth,
             onDismissRequest = { expanded = false },
             shape = shape,

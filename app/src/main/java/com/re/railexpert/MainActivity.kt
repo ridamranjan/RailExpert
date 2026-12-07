@@ -33,8 +33,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,8 +43,6 @@ import kotlinx.coroutines.delay
 import com.re.railexpert.screen.pnr.BinRetention
 import com.re.railexpert.screen.common.ClockFormat
 import com.re.railexpert.screen.common.LocalClockFormat
-import com.re.railexpert.screen.common.SearchGlyph
-import com.re.railexpert.screen.common.SearchIcon
 import com.re.railexpert.screen.settings.SettingsPage
 import com.re.railexpert.screen.settings.SettingsScreen
 import com.re.railexpert.screen.pnr.BinRetentionDialog
@@ -90,11 +86,9 @@ private fun RailExpert(lifecycle: Lifecycle) {
     var trackSubscreen by rememberSaveable { mutableStateOf(false) }
     var seatResults by rememberSaveable { mutableStateOf(false) }
     var trackRun by rememberSaveable { mutableStateOf(false) }
-    var showBin by rememberSaveable { mutableStateOf(false) }
     var addingPnr by rememberSaveable { mutableStateOf(false) }
     var openedPnr by rememberSaveable { mutableStateOf<String?>(null) }
     var showRetention by rememberSaveable { mutableStateOf(false) }
-    var fromBin by rememberSaveable { mutableStateOf(false) }
     var retention by remember { mutableStateOf(BinRetention.load(preferences)) }
     val pnrStore = remember(context) { MockPnrStore(context) }
     var binRevision by remember { mutableIntStateOf(0) }
@@ -123,7 +117,6 @@ private fun RailExpert(lifecycle: Lifecycle) {
 
     BackHandler(destination != Destination.HOME) {
         destination = Destination.HOME
-        fromBin = false
     }
 
     val lifecycleState by lifecycle.currentStateFlow.collectAsState()
@@ -142,7 +135,7 @@ private fun RailExpert(lifecycle: Lifecycle) {
                 containerColor = Color.Transparent,
                 contentColor = MaterialTheme.colorScheme.onBackground,
                 topBar = {
-                    if (destination == Destination.HOME && !fullTrackScreen && !fullSearchScreen && !(feature == Feature.PNR && (showBin || addingPnr || openedPnr != null))) {
+                    if (destination == Destination.HOME && !fullTrackScreen && !fullSearchScreen && !(feature == Feature.PNR && (addingPnr || openedPnr != null))) {
                         Surface(color = Color.Transparent) {
                             Row(
                                 Modifier.statusBarsPadding().fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp)
@@ -177,7 +170,6 @@ private fun RailExpert(lifecycle: Lifecycle) {
                                 onClick = {
                                     if (item == Destination.SETTINGS) settingsPage = SettingsPage.HOME
                                     destination = item
-                                    fromBin = false
                                 },
                                 icon = { NavIcon(item) },
                                 label = { Text(item.label) }
@@ -224,16 +216,11 @@ private fun RailExpert(lifecycle: Lifecycle) {
                                     clockFormat = it
                                     preferences.edit().putString("clock_format", it.name).apply()
                                 },
-                                retention = retention, highlightRetention = fromBin,
+                                retention = retention,
                                 openRetention = { showRetention = true },
-                                openBin = {
-                                    feature = Feature.PNR
-                                    addingPnr = false
-                                    openedPnr = null
-                                    showBin = true
-                                    fromBin = false
-                                    destination = Destination.HOME
-                                }
+                                pnrStore = pnrStore,
+                                binRevision = binRevision,
+                                binChanged = { binRevision++ }
                             )
                             return@SaveableStateProvider
                         }
@@ -246,43 +233,14 @@ private fun RailExpert(lifecycle: Lifecycle) {
                             ) {
                                 PnrScreen(
                                     scroll = scroll,
-                                    showBin = showBin,
-                                    setShowBin = { showBin = it },
                                     adding = addingPnr,
                                     setAdding = { addingPnr = it },
                                     openPnr = openedPnr,
                                     setOpenPnr = { openedPnr = it },
-                                    retention = retention,
                                     binRevision = binRevision,
-                                    binChanged = { binRevision++ },
-                                    openRetention = {
-                                        settingsPage = SettingsPage.HOME
-                                        fromBin = true
-                                        destination = Destination.SETTINGS
-                                    }
+                                    binChanged = { binRevision++ }
                                 )
                             }
-                        }
-                    }
-                }
-                if (animated && !(fullTrackScreen && trackRun)) {
-                    Box(
-                        Modifier.fillMaxSize().padding(insets).padding(end = 8.dp, bottom = 8.dp),
-                        contentAlignment = Alignment.BottomEnd
-                    ) {
-                        val colors = MaterialTheme.colorScheme
-                        Surface(
-                            shape = CircleShape,
-                            color = colors.surfaceContainerHigh,
-                            contentColor = colors.onSurfaceVariant,
-                            border = BorderStroke(1.dp, colors.outlineVariant)
-                        ) {
-                            Box(
-                                Modifier.size(27.dp).semantics {
-                                    contentDescription = "Animated backgrounds may use more battery"
-                                },
-                                contentAlignment = Alignment.Center
-                            ) { SearchIcon(SearchGlyph.WARNING, Modifier.size(16.dp)) }
                         }
                     }
                 }

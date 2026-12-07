@@ -2,8 +2,6 @@ package com.re.railexpert.screen.pnr
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -25,21 +23,14 @@ import com.re.railexpert.screen.settings.SettingsMark
 
 
 @Composable
-internal fun BinRetentionCard(current: BinRetention, highlighted: Boolean, open: () -> Unit, openBin: () -> Unit) {
+internal fun BinRetentionCard(current: BinRetention, open: () -> Unit, openBin: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val requester = remember { BringIntoViewRequester() }
-    LaunchedEffect(highlighted) {
-        if (highlighted) {
-            withFrameNanos { }
-            requester.bringIntoView()
-        }
-    }
     Surface(
-        modifier = Modifier.fillMaxWidth().bringIntoViewRequester(requester),
+        modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
-        color = if (highlighted) colors.primaryContainer else colors.surface,
-        contentColor = if (highlighted) colors.onPrimaryContainer else colors.onSurface,
-        border = if (highlighted) BorderStroke(2.dp, colors.primary) else BorderStroke(1.dp, colors.outlineVariant)
+        color = colors.surface,
+        contentColor = colors.onSurface,
+        border = BorderStroke(1.dp, colors.outlineVariant)
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -50,16 +41,18 @@ internal fun BinRetentionCard(current: BinRetention, highlighted: Boolean, open:
                 }
             }
             Text("Retention starts when a PNR is moved to the Bin.", style = MaterialTheme.typography.bodySmall)
-            FlowRow(
-                Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                OutlinedButton(openBin) {
-                    PnrActionGlyph(PnrAction.BIN, LocalContentColor.current)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val padding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                OutlinedButton(openBin, Modifier.weight(1f), contentPadding = padding) {
+                    PnrActionGlyph(PnrAction.BIN)
                     Spacer(Modifier.width(6.dp))
                     Text("Go to Bin")
                 }
-                FilledTonalButton(open) { Text("Change retention") }
+                FilledTonalButton(open, Modifier.weight(1.45f), contentPadding = padding) {
+                    PnrActionGlyph(PnrAction.SETTINGS)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Change retention")
+                }
             }
         }
     }

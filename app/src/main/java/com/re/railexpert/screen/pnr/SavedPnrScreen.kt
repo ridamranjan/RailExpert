@@ -2,7 +2,6 @@ package com.re.railexpert.screen.pnr
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.foundation.clickable
@@ -14,6 +13,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.re.railexpert.BackBubble
 
 @Composable
-private fun PnrHeader(onAdd: () -> Unit, onBin: () -> Unit) {
+private fun PnrHeader(onAdd: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(24.dp)
     Surface(
@@ -42,23 +42,14 @@ private fun PnrHeader(onAdd: () -> Unit, onBin: () -> Unit) {
         ) {
             Text("PNR Check", Modifier.weight(1f).padding(start = 4.dp),
                 style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            OutlinedIconButton(
-                onClick = onBin,
-                modifier = Modifier.size(48.dp).semantics { contentDescription = "Bin" },
-                shape = CircleShape,
-                colors = IconButtonDefaults.outlinedIconButtonColors(containerColor = colors.surface),
-                border = BorderStroke(1.dp, colors.outlineVariant)
-            ) { PnrActionGlyph(PnrAction.BIN, colors.error) }
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                Button(
-                    onClick = onAdd,
-                    modifier = Modifier.semantics { contentDescription = "Add PNR" },
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 7.dp, vertical = 7.dp)
-                ) {
-                    PnrActionGlyph(PnrAction.ADD)
-                    Text("Add PNR", style = MaterialTheme.typography.labelMedium)
-                }
+            Button(
+                onClick = onAdd,
+                modifier = Modifier.semantics { contentDescription = "Add PNR" },
+                shape = RoundedCornerShape(14.dp),
+                contentPadding = PaddingValues(horizontal = 7.dp, vertical = 7.dp)
+            ) {
+                PnrActionGlyph(PnrAction.ADD)
+                Text("Add PNR", style = MaterialTheme.typography.labelMedium)
             }
         }
     }
@@ -67,59 +58,11 @@ private fun PnrHeader(onAdd: () -> Unit, onBin: () -> Unit) {
 @Composable
 internal fun SavedPnrScreen(
     saved: List<MockReservation>,
-    location: PnrLocation,
     onAdd: () -> Unit,
     onOpen: (String) -> Unit,
-    onNavigate: (PnrLocation) -> Unit,
-    onAction: (PnrAction, MockReservation) -> Unit,
-    retention: BinRetention,
-    openRetention: () -> Unit,
-    onClearBin: () -> Unit
+    onAction: (PnrAction, MockReservation) -> Unit
 ) {
-    if (location == PnrLocation.BIN) {
-        val colors = MaterialTheme.colorScheme
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            BackBubble("Saved PNRs") { onNavigate(PnrLocation.ACTIVE) }
-            Spacer(Modifier.weight(1f))
-            Text("Bin", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 8.dp))
-            if (saved.isNotEmpty()) {
-                OutlinedIconButton(
-                    onClick = onClearBin,
-                    modifier = Modifier.semantics { contentDescription = "Delete all permanently" },
-                    shape = RoundedCornerShape(14.dp),
-                    colors = IconButtonDefaults.outlinedIconButtonColors(containerColor = colors.errorContainer),
-                    border = BorderStroke(1.dp, colors.error)
-                ) { PnrActionGlyph(PnrAction.DELETE, colors.onErrorContainer) }
-            }
-        }
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-            color = colors.surface,
-            border = BorderStroke(1.dp, colors.outlineVariant)
-        ) {
-            Row(Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Bin retention", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                PnrPill(retention.shortLabel)
-                FilledTonalIconButton(
-                    onClick = openRetention,
-                    modifier = Modifier.semantics { contentDescription = "Bin retention settings" },
-                    shape = CircleShape
-                ) { PnrActionGlyph(PnrAction.SETTINGS) }
-            }
-        }
-        if (saved.isEmpty()) {
-            Text("The Bin is empty.")
-        } else {
-            saved.forEach { reservation ->
-                SavedJourneyCard(reservation, null) { onAction(it, reservation) }
-            }
-        }
-        return
-    }
-    PnrHeader(onAdd, onBin = { onNavigate(PnrLocation.BIN) })
+    PnrHeader(onAdd)
     if (saved.isEmpty()) {
         Spacer(Modifier.height(22.dp))
         Column(
@@ -163,12 +106,12 @@ internal fun SavedPnrScreen(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SavedJourneyCard(reservation: MockReservation, onOpen: (() -> Unit)?, onAction: (PnrAction) -> Unit) {
+internal fun SavedJourneyCard(reservation: MockReservation, onOpen: (() -> Unit)?, onAction: (PnrAction) -> Unit) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val handleClick = if (onOpen == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onOpen)
     Card(
-        modifier = Modifier.fillMaxWidth().then(handleClick),
+        modifier = Modifier.fillMaxWidth().then(handleClick).testTag("PNR card ${reservation.pnr}"),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = colors.surface),
         border = BorderStroke(1.dp, colors.outlineVariant)
@@ -176,7 +119,7 @@ private fun SavedJourneyCard(reservation: MockReservation, onOpen: (() -> Unit)?
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("11020 · Konark Express", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+                Text("${reservation.trainNumber} · ${reservation.trainName}", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold)
                 if (reservation.location == PnrLocation.ACTIVE) {
                     PnrActionButton(PnrAction.COPY) { copyPnr(context, reservation.pnr) }
@@ -185,10 +128,12 @@ private fun SavedJourneyCard(reservation: MockReservation, onOpen: (() -> Unit)?
                 }
                 PnrActionButton(PnrAction.DELETE) { onAction(PnrAction.DELETE) }
             }
-            Text("Bhubaneswar → Mumbai CSMT", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("${reservation.source} → ${reservation.destination}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(journeyTimeLabel(reservation.departure), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                Text(journeyTimeLabel(reservation.arrival), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                Text(reservation.snapshot?.let { pnrSchedule(it.field("dateOfJourney"), it.field("departureTime")) }
+                    ?: journeyTimeLabel(reservation.departure), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                Text(reservation.snapshot?.let { pnrSchedule(it.field("arrivalDate"), it.field("arrivalTime")) }
+                    ?: journeyTimeLabel(reservation.arrival), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
                     textAlign = TextAlign.End)
             }
             HorizontalDivider()
@@ -202,7 +147,7 @@ private fun SavedJourneyCard(reservation: MockReservation, onOpen: (() -> Unit)?
                     Text("Checked ${timeLabel(reservation.checkedAt)}",
                         style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                 }
-                PnrPill(if (reservation.confirmed) "CNF" else "Mixed")
+                PnrPill(reservation.status)
             }
         }
     }

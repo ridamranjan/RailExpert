@@ -1,4 +1,4 @@
-package com.re.railexpert.screen.others.cancelledticket
+package com.re.railexpert.screen.others.cancelledtrains
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
@@ -21,6 +21,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.re.railexpert.screen.common.*
+import com.re.railexpert.backend.BackendConfig
+import com.re.railexpert.backend.api.sameRailwayDay
 import com.re.railexpert.screen.others.*
 import com.re.railexpert.screen.track.trackTrains
 import kotlinx.coroutines.delay
@@ -28,29 +30,35 @@ import java.time.Instant
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private enum class DisruptionType(val label: String, val ink: Color) {
-    FULL("Fully cancelled", Color(0xFFEF5266)), PARTIAL("Partially cancelled", Color(0xFFEAB943)),
-    DIVERTED("Diverted", Color(0xFF9A76F0)), RESCHEDULED("Rescheduled", Color(0xFF24BAA7))
-}
-
 private enum class DisruptionSort(val label: String, val detail: String) {
     LATEST("Latest reports", "Keep the order of the disruption board"),
     NUMBER("Train number", "Lowest train number first")
 }
 
-private data class Disruption(val number: String, val type: DisruptionType, val detail: String)
-
-private val notices = listOf(
-    Disruption("11020", DisruptionType.FULL, "The sample departure from Bhubaneswar is cancelled for the entire route."),
-    Disruption("12841", DisruptionType.PARTIAL, "The sample service terminates at Bhubaneswar instead of Vijayawada."),
-    Disruption("12002", DisruptionType.DIVERTED, "The sample service skips Agra Cantt on the diverted route."),
-    Disruption("11019", DisruptionType.RESCHEDULED, "The sample departure from Mumbai CSMT moves from 14:00 to 16:30.")
+private val sampleNotices = listOf(
+    sampleDisruption("11020", DisruptionType.FULL, "The sample departure from Bhubaneswar is cancelled for the entire route."),
+    sampleDisruption("12841", DisruptionType.PARTIAL, "The sample service terminates at Bhubaneswar instead of Vijayawada."),
+    sampleDisruption("12002", DisruptionType.DIVERTED, "The sample service skips Agra Cantt on the diverted route."),
+    sampleDisruption("11019", DisruptionType.RESCHEDULED, "The sample departure from Mumbai CSMT moves from 14:00 to 16:30.")
 )
 private val clockDate = DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.ENGLISH).withZone(otherRailZone)
 
+private fun sampleDisruption(number: String, type: DisruptionType, detail: String): Disruption {
+    val train = trackTrains.first { it.number == number }
+    val origin = train.route.first().station
+    val destination = train.route.last().station
+    return Disruption(number, number, train.name, type, "", "${origin.code} → ${destination.code}",
+        listOf("From" to origin.label, "To" to destination.label, "Notice" to detail))
+}
+
 @Composable
-internal fun CancelledTicketScreen(back: () -> Unit) {
-    val refresh = rememberPreviewRefresh(2 * 60_000L)
+internal fun CancelledTrainListScreen(back: () -> Unit) {
+    val api = BackendConfig.otherFeatures
+    val state = rememberOtherReport("cancelled", api != null, 2 * 60_000L, poll = 5 * 60_000L) {
+        requireNotNull(api).cancellations(it)
+    }
+    val report = state.report
+    val notices = if (api == null) sampleNotices else remember(report) { report?.data?.disruptions().orEmpty() }
     val now by produceState(Instant.now()) {
         while (true) {
             delay(1_000)
@@ -62,38 +70,21 @@ internal fun CancelledTicketScreen(back: () -> Unit) {
     var sort by rememberSaveable { mutableStateOf(DisruptionSort.LATEST) }
     var filterMenu by remember { mutableStateOf(false) }
     var sortMenu by remember { mutableStateOf(false) }
-    val matches = notices.filter { notice ->
-        val train = trackTrains.first { it.number == notice.number }
-        val needle = query.trim()
-        train.label.contains(needle, ignoreCase = true) || train.route.any {
-            it.station.label.contains(needle, ignoreCase = true)
-        }
-    }
+    val matches = remember(notices, query) { notices.filter { it.matches(query.trim()) } }
     val filtered = matches.filter { selectedKinds.isEmpty() || it.type.name in selectedKinds }
-    val results = if (sort == DisruptionSort.NUMBER) filtered.sortedBy { it.number } else filtered
+    val results = if (sort == DisruptionSort.NUMBER) filtered.sortedBy { it.number }
+        else filtered.sortedByDescending(Disruption::reportedAt)
 
-    OtherScreen("Cancelled Ticket", back) { insets ->
+    OtherScreen("Cancelled Train List", back) { insets ->
         Box(Modifier.fillMaxSize().padding(insets)) {
             DisruptionBackground()
             LazyColumn(
-                Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 20.dp),
+                Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Surface(shape = RoundedCornerShape(15.dp), color = MaterialTheme.colorScheme.surface) {
-                                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                                    FeatureGlyph(OtherFeatureIcon.CANCELLATIONS, MaterialTheme.colorScheme.error, Modifier.size(30.dp))
-                                }
-                            }
-                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(clockDate.format(now), style = MaterialTheme.typography.labelMedium)
-                                Text("${railwayTime(now.atZone(otherRailZone), withSeconds = true)} IST", style = MaterialTheme.typography.titleMedium)
-                            }
-                            PreviewRefreshButton(refresh)
-                        }
-                        Text("Service disruptions", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                        DisruptionHeader(now, state, api != null)
                         SearchToolbar(query, { query = it }, "Train name, number or station") {
                             SearchTool("Filters", SearchGlyph.FILTER, { filterMenu = true }, selectedKinds.size)
                             SearchTool("Sort", SearchGlyph.SORT, { sortMenu = true })
@@ -104,13 +95,30 @@ internal fun CancelledTicketScreen(back: () -> Unit) {
                                 DisruptionCount(type.label, matches.count { it.type == type }, type.ink)
                             }
                         }
-                        Text("Sample updated ${sampleTime(refresh.updatedAt)} · ${results.size} results",
-                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (api == null || report != null) {
+                            val checked = report?.checkedAt ?: state.refresh.updatedAt
+                            val stale = report != null &&
+                                (!sameRailwayDay(checked, now.toEpochMilli()) || now.toEpochMilli() - checked >= 10 * 60_000L)
+                            val status = when {
+                                api == null -> "Sample updated ${sampleTime(checked)}"
+                                stale -> "Last report · ${clockDate.format(Instant.ofEpochMilli(checked))} ${sampleTime(checked)}"
+                                else -> "Checked ${sampleTime(checked)}"
+                            }
+                            Text("$status · ${results.size} results", style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
-                if (results.isEmpty()) item { OtherPanel { Text("No matching sample notices.") } }
-                items(results, key = Disruption::number) { notice ->
-                    DisruptionCard(notice, clockDate.format(Instant.ofEpochMilli(refresh.updatedAt)))
+                state.error?.let { message -> item { OtherPanel { Text(message, color = MaterialTheme.colorScheme.error) } } }
+                if (api != null && report == null && state.error == null) item { CircularProgressIndicator() }
+                else if (results.isEmpty() && (api == null || report != null)) item {
+                    OtherPanel { Text(if (notices.isEmpty()) "No disruptions reported." else "No notices match your search or filters.") }
+                }
+                items(results, key = Disruption::key) { notice ->
+                    val date = notice.date.ifBlank {
+                        if (api == null) clockDate.format(Instant.ofEpochMilli(state.refresh.updatedAt)) else ""
+                    }
+                    DisruptionCard(notice, date)
                 }
             }
         }
@@ -135,6 +143,26 @@ internal fun CancelledTicketScreen(back: () -> Unit) {
 }
 
 @Composable
+private fun DisruptionHeader(now: Instant, state: OtherReport, live: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
+        color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
+        Row(Modifier.padding(17.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FeatureGlyph(OtherFeatureIcon.CANCELLATIONS, colors.onPrimaryContainer.copy(alpha = .55f), Modifier.size(44.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Service disruptions", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(clockDate.format(now), style = MaterialTheme.typography.bodySmall)
+                Text(railwayTime(now.atZone(otherRailZone), withSeconds = true), style = MaterialTheme.typography.titleMedium)
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                OtherReportRefreshButton(state, live, "Refresh cancelled train list")
+            }
+        }
+    }
+}
+
+@Composable
 private fun DisruptionCount(label: String, count: Int, ink: Color) {
     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
         Row(Modifier.padding(horizontal = 9.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically,
@@ -147,9 +175,6 @@ private fun DisruptionCount(label: String, count: Int, ink: Color) {
 
 @Composable
 private fun DisruptionCard(notice: Disruption, date: String) {
-    val train = trackTrains.first { it.number == notice.number }
-    val origin = train.route.first().station
-    val destination = train.route.last().station
     val colors = MaterialTheme.colorScheme
     var expanded by rememberSaveable { mutableStateOf(false) }
     Card(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
@@ -158,18 +183,18 @@ private fun DisruptionCard(notice: Disruption, date: String) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(3.dp).height(36.dp).background(notice.type.ink, CircleShape))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(train.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Text("${notice.type.label} · ${origin.code} → ${destination.code} · $date",
+                    Text(notice.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(listOf(notice.type.label, notice.route, date).filter(String::isNotBlank).joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
                 Text(if (expanded) "⌃" else "⌄", style = MaterialTheme.typography.titleMedium)
             }
             if (expanded) {
                 HorizontalDivider()
-                listOf("From" to origin.name, "To" to destination.name, "Notice" to notice.detail).forEach { (label, value) ->
+                notice.details.forEach { (label, value) ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
-                        Text(value, Modifier.weight(2f), style = MaterialTheme.typography.bodySmall)
+                        Text(railwayTextTime(value), Modifier.weight(2f), style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }

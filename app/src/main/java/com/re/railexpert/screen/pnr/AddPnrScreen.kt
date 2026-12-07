@@ -30,6 +30,8 @@ internal fun AddPnrScreen(
     entered: String,
     invalid: Boolean,
     error: String?,
+    checking: Boolean,
+    live: Boolean,
     onEntry: (String) -> Unit,
     onSubmit: () -> Unit,
     onSample: () -> Unit,
@@ -77,7 +79,8 @@ internal fun AddPnrScreen(
         }
         Text("Track a new journey", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center)
-        Text("Enter your 10-digit PNR to check its sample reservation status.",
+        Text(if (live) "Enter your 10-digit PNR to check its reservation status."
+            else "Enter your 10-digit PNR to check its sample reservation status.",
             style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
     }
     Card(
@@ -109,6 +112,7 @@ internal fun AddPnrScreen(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { onSubmit() })
             )
+            if (checking) Text("Checking PNR…")
             if (error != null) Text(error, color = colors.error)
             Action("Check PNR status", onSubmit)
             TextButton(onSample) { Text("Try a sample PNR") }
