@@ -84,8 +84,8 @@ internal fun pnrSchedule(date: String, time: String): String = pnrScheduleLabel(
 internal fun pnrScheduleLabel(date: String, time: String, clock: ClockFormat): String {
     // RailKit also sends combined date and time strings with no separate time field.
     val day = dateFormats.firstNotNullOfOrNull { runCatching { LocalDate.parse(date, it) }.getOrNull() }
-    val dateLabel = day?.format(journeyDateFormat) ?: clock.formatText(date)
-    val timeLabel = clock.formatText(time)
+    val dateLabel = day?.format(journeyDateFormat) ?: clock.formatText(date, includeSeconds = false)
+    val timeLabel = clock.formatText(time, includeSeconds = false)
     return listOf(dateLabel, timeLabel).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Time unavailable" }
 }
 
@@ -100,7 +100,7 @@ internal fun journeyTimeLabel(time: ZonedDateTime): String =
 @Composable
 internal fun timeLabel(epochMillis: Long): String {
     val time = Instant.ofEpochMilli(epochMillis).atZone(railwayZone)
-    return "${checkedDateFormat.format(time)}, ${railwayTime(time, withSeconds = true)}"
+    return "${checkedDateFormat.format(time)}, ${railwayTime(time)}"
 }
 
 /** Two-field records from the prior prototype are read as active journeys. */

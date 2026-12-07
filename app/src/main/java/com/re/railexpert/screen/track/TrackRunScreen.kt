@@ -83,10 +83,10 @@ internal fun TrackRunScreen(initialTrain: SampleTrain, onBack: () -> Unit, reloa
     var updateCount by rememberSaveable { mutableIntStateOf(0) }
     var reportAt by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()) }
     var nextRefresh by rememberSaveable { mutableLongStateOf(0) }
-    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-    val remaining = ((nextRefresh - now).coerceAtLeast(0) + 999) / 1_000
     suspend fun refresh() {
-        if (loading) return
+        val elapsed = SystemClock.elapsedRealtime()
+        if (loading || elapsed < nextRefresh) return
+        nextRefresh = elapsed + 60_000L
         loading = true
         try {
             if (reload != null) {
@@ -117,14 +117,6 @@ internal fun TrackRunScreen(initialTrain: SampleTrain, onBack: () -> Unit, reloa
             }
         }
     }
-    LaunchedEffect(nextRefresh) {
-        now = SystemClock.elapsedRealtime()
-        while (now < nextRefresh) {
-            delay(250)
-            now = SystemClock.elapsedRealtime()
-        }
-    }
-
     val currentIndex = live?.currentIndex ?: if (timetable != null) -1
         else (1 + updateCount).coerceAtMost((train.route.lastIndex - 1).coerceAtLeast(0))
     val current = train.route.getOrNull(currentIndex)
@@ -184,15 +176,13 @@ internal fun TrackRunScreen(initialTrain: SampleTrain, onBack: () -> Unit, reloa
                 },
                 bottomBar = {
                     TrackRunFooter(
-                        train, current, next, mode, updateCount, reportAt, remaining, footerExpanded, learning, loading,
+                        train, current, next, mode, updateCount, reportAt, footerExpanded, learning, loading,
                         refreshError, device,
                         onExpansionChange = { footerExpanded = it }, toggleLearning = { learning = !learning },
                         refresh = {
                             if (mode != TrackingMode.NTES) {
                                 if (!context.hasPreciseLocation()) requestLocation() else deviceRefresh++
-                            } else if (remaining == 0L && !loading) {
-                                now = SystemClock.elapsedRealtime()
-                                nextRefresh = now + 60_000L
+                            } else {
                                 scope.launch { refresh() }
                             }
                         }
@@ -240,7 +230,6 @@ private fun TrackRunFooter(
     mode: TrackingMode,
     count: Int,
     reportAt: Long,
-    remaining: Long,
     expanded: Boolean,
     learning: Boolean,
     loading: Boolean,
@@ -313,13 +302,11 @@ private fun TrackRunFooter(
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     FilledIconButton(
-                        onClick = refresh, enabled = mode != TrackingMode.NTES || remaining == 0L && !loading,
+                        onClick = refresh,
                         modifier = Modifier.semantics {
-                            contentDescription = if (mode != TrackingMode.NTES || remaining == 0L) "Refresh live location"
-                                else "Refresh available in $remaining seconds"
+                            contentDescription = "Refresh live location"
                         }
                     ) { TrackIcon(TrackGlyph.REFRESH) }
-                    if (mode == TrackingMode.NTES && remaining > 0L) Text("${remaining}s", style = MaterialTheme.typography.labelSmall)
                 }
             }
             AnimatedVisibility(expanded) {

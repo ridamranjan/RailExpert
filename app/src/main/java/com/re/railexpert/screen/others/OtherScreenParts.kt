@@ -18,7 +18,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.re.railexpert.screen.track.TrackGlyph
 import com.re.railexpert.screen.track.TrackIcon
-import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -36,6 +35,7 @@ internal fun sampleTime(at: Long): String {
 @Composable
 internal fun OtherScreen(
     title: String, back: () -> Unit, actions: @Composable RowScope.() -> Unit = {},
+    titleIcon: OtherFeatureIcon? = null,
     content: @Composable (PaddingValues) -> Unit
 ) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -46,7 +46,12 @@ internal fun OtherScreen(
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
                 TopAppBar(
-                    title = { Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge) },
+                    title = {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            titleIcon?.let { FeatureGlyph(it, MaterialTheme.colorScheme.primary, Modifier.size(24.dp)) }
+                            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                        }
+                    },
                     navigationIcon = {
                         IconButton(back, Modifier.semantics { contentDescription = "Back" }) { TrackIcon(TrackGlyph.BACK) }
                     },
@@ -102,32 +107,24 @@ internal fun OtherBadge(text: String, alert: Boolean = false) {
     }
 }
 
-internal data class PreviewRefresh(val updatedAt: Long, val seconds: Long, val refresh: () -> Unit)
+internal data class PreviewRefresh(val updatedAt: Long, val refresh: () -> Boolean)
 
 @Composable
 internal fun rememberPreviewRefresh(cooldownMillis: Long): PreviewRefresh {
     var updated by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()) }
     var readyAt by rememberSaveable { mutableLongStateOf(0L) }
-    val seconds by produceState(0L, readyAt) {
-        while (true) {
-            val remaining = (readyAt - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
-            value = (remaining + 999) / 1_000
-            if (remaining == 0L) break
-            delay((remaining - (value - 1) * 1_000).coerceAtLeast(1L))
-        }
-    }
-    return PreviewRefresh(updated, seconds) {
+    return PreviewRefresh(updated) {
         val now = SystemClock.elapsedRealtime()
         if (now >= readyAt) {
             updated = System.currentTimeMillis()
             readyAt = now + cooldownMillis
-        }
+            true
+        } else false
     }
 }
 
 @Composable
 internal fun PreviewRefreshButton(refresh: PreviewRefresh) {
-    if (refresh.seconds > 0) Text("${refresh.seconds}s", style = MaterialTheme.typography.labelSmall)
-    IconButton(refresh.refresh, enabled = refresh.seconds == 0L,
+    IconButton(onClick = { refresh.refresh() },
         modifier = Modifier.semantics { contentDescription = "Refresh sample results" }) { TrackIcon(TrackGlyph.REFRESH) }
 }

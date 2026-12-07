@@ -74,6 +74,19 @@ internal class PnrSnapshot(private val data: JSONObject) {
     val source get() = station("source")
     val destination get() = station("destination")
 
+    val sourceCode get() = stationCode("source")
+    val destinationCode get() = stationCode("destination")
+
+    private fun stationCode(key: String): String {
+        val station = data.optJSONObject("journey")?.optJSONObject(key)
+        return station.text("code").ifBlank { station.text("stationCode") }
+            .ifBlank { field("${key}StationCode") }
+            .ifBlank { field("${key}Code") }
+            .ifBlank {
+                Regex("""\(([A-Z][A-Z0-9]{1,5})\)\s*$""").find(station(key))?.groupValues?.get(1).orEmpty()
+            }
+    }
+
     private fun station(key: String): String =
         data.optJSONObject("journey")?.optJSONObject(key).stationName()
             .ifBlank { field("${key}StationName").ifBlank { field("${key}Station") } }

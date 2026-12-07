@@ -31,6 +31,8 @@ class PnrSnapshotTest {
 
         assertTrue(snapshot.isValidFor("0123456789"))
         assertEquals("New Delhi", snapshot.source)
+        assertEquals("NDLS", snapshot.sourceCode)
+        assertEquals("MMCT", snapshot.destinationCode)
         assertEquals("MMCT", snapshot.destination)
         assertEquals("3A", snapshot.field("journeyClass"))
         assertEquals("1580", snapshot.field("bookingFare"))

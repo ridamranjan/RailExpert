@@ -20,6 +20,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.assertIsEnabled
 import org.junit.Rule
 import org.junit.Test
 
@@ -196,8 +199,9 @@ class MockWorkflowsTest {
         compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodes(hasText("From station")).fetchSemanticsNodes().isNotEmpty()
         }
-        enterRailSuggestion("Train name or number", "1102", "11020 · Konark Express")
-        compose.onNodeWithText("Search").performScrollTo().performClick()
+        compose.onNodeWithText("Train name or number").performScrollTo().performTextReplacement("1102")
+        compose.onNodeWithContentDescription("11020 · Konark Express").assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.OnClick)
         compose.onNodeWithText("Train 11020").assertIsDisplayed()
         compose.onNodeWithText("2 intermediate stations ▾").performClick()
         compose.onNodeWithText("Lingaraj Temple Road").assertIsDisplayed()
@@ -206,17 +210,24 @@ class MockWorkflowsTest {
         compose.onNodeWithText("Route map").assertIsDisplayed()
         compose.onNodeWithText("State boundaries", substring = true).assertIsDisplayed()
         compose.onNodeWithContentDescription("Zoom in").performClick()
+        compose.onNodeWithContentDescription("Train route map", substring = true).performTouchInput {
+            swipe(center, center + androidx.compose.ui.geometry.Offset(60f, 40f))
+        }
+        compose.onNodeWithContentDescription("Zoom out").performClick()
         compose.onNodeWithText("Fit route").performClick()
         compose.onNodeWithText("Timeline").performClick()
+        val refresh = compose.onNodeWithContentDescription("Refresh live location")
+        refresh.performClick().assertIsEnabled()
+        refresh.performClick().assertIsEnabled()
+        compose.onNodeWithText("NTES · Sample report refreshed").assertIsDisplayed()
         compose.onNodeWithContentDescription("Tracking mode: NTES. Switch to Cell Tower").performClick()
         compose.onNodeWithText("Switch").performClick()
         compose.onNodeWithContentDescription("Tracking mode: Cell Tower. Switch to GPS").performClick()
         compose.onNodeWithText("Switch").performClick()
         compose.onNodeWithContentDescription("Journey progress").performClick()
-        compose.onNodeWithText("Learn this route").performScrollTo().performClick()
-        compose.onNodeWithText("Learning preview · no device data collected").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithContentDescription("Refresh live location").performClick()
-        compose.onNodeWithText("GPS · Sample report refreshed").assertIsDisplayed()
+        compose.onNodeWithText("Learn this route").assertDoesNotExist()
+        refresh.performClick()
+        compose.onNodeWithText("GPS · Device location").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("Recent searches").performScrollTo().assertIsDisplayed()
     }
@@ -282,11 +293,14 @@ class MockWorkflowsTest {
         compose.onNodeWithText("Search Trains").performScrollTo().performClick()
         compose.onNodeWithText("BBS → CSMT").assertIsDisplayed()
         compose.onNodeWithText("Konark Express").assertIsDisplayed()
-        compose.onNodeWithText("SL · GN").assertIsDisplayed()
+        compose.onNodeWithText("SL").assertIsDisplayed()
+        compose.onNodeWithText("GN").assertIsDisplayed()
         compose.onNodeWithText("₹615").assertIsDisplayed()
         val secondDate = compose.onAllNodes(hasContentDescription("Journey date", substring = true))[1]
         secondDate.performClick().assertIsSelected()
-        compose.onNodeWithContentDescription("Refresh availability").performClick()
+        val refresh = compose.onNodeWithContentDescription("Refresh availability")
+        refresh.performClick().assertIsEnabled()
+        refresh.performClick().assertIsEnabled()
         org.junit.Assert.assertTrue(
             compose.onAllNodes(hasText("Sample checked", substring = true)).fetchSemanticsNodes().isNotEmpty()
         )
@@ -312,7 +326,8 @@ class MockWorkflowsTest {
         compose.onNodeWithText("Search Trains").performScrollTo().performClick()
         compose.onNodeWithText("NDLS → AGC").assertIsDisplayed()
         compose.onNodeWithText("Shatabdi Express").assertIsDisplayed()
-        compose.onNodeWithText("CC · TQ").assertIsDisplayed()
+        compose.onNodeWithText("CC").assertIsDisplayed()
+        compose.onNodeWithText("TQ").assertIsDisplayed()
         compose.onNodeWithText("₹1030").assertIsDisplayed()
     }
 
@@ -384,7 +399,7 @@ class MockWorkflowsTest {
         compose.onNodeWithContentDescription("Back").performClick()
 
         compose.onNodeWithText("Fare Price Calculator").performScrollTo().performClick()
-        compose.onNodeWithText("Train number").performTextReplacement("11020")
+        enterRailSuggestion("Train name or number", "11020", "11020 · Konark Express")
         compose.onNodeWithText("Journey date", substring = true).performScrollTo().performClick()
         androidx.test.espresso.Espresso.onView(
             androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom(android.widget.DatePicker::class.java)
@@ -395,21 +410,22 @@ class MockWorkflowsTest {
             org.junit.Assert.assertEquals(java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")), minimum)
         }
         androidx.test.espresso.Espresso.pressBack()
-        enterRailSuggestion("From station", "BBS", "Bhubaneswar (BBS)")
-        enterRailSuggestion("To station", "KUR", "Khurda Road Jn (KUR)")
-        compose.onNodeWithText("Travel class").performScrollTo().performClick()
-        compose.onNodeWithText("3E").performClick()
+        compose.onNodeWithText("From station").assertTextContains("Bhubaneswar (BBS)")
+        compose.onNodeWithText("To station").performScrollTo().performClick()
+        compose.onNodeWithText("Khurda Road (KUR)").performScrollTo().performClick()
+        compose.onNodeWithText("Class").performScrollTo().performClick()
+        compose.onNodeWithText("2A").performClick()
         compose.onNodeWithText("Quota").performScrollTo().performClick()
         compose.onNodeWithText("Ladies (LD)").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Lower Berth / Senior Citizen (SS)").performScrollTo().performClick()
         compose.onNodeWithText("Calculate fare").performScrollTo().performClick()
         compose.onNodeWithText("Fare estimate").assertIsDisplayed()
         compose.onNodeWithText("Train number").assertDoesNotExist()
-        compose.onNodeWithText("3E · Lower Berth / Senior Citizen", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("2A · Lower Berth / Senior Citizen", substring = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Estimated total").performScrollTo().assertIsDisplayed()
         compose.activityRule.scenario.recreate()
         compose.onNodeWithText("Calculate another fare").performScrollTo().performClick()
-        compose.onNodeWithText("Train number").assertTextContains("11020")
+        compose.onNodeWithText("Train name or number").assertTextContains("11020 · Konark Express")
         compose.onNodeWithText("Calculate fare").performScrollTo().performClick()
         androidx.test.espresso.Espresso.pressBack()
         compose.onNodeWithText("Fare Price Calculator").assertIsDisplayed()
@@ -419,8 +435,11 @@ class MockWorkflowsTest {
         compose.onNodeWithText("Train Delays").performClick()
         enterRailSuggestion("Train name or number", "11020", "11020 · Konark Express")
         compose.onNodeWithText("Show delay history").performScrollTo().performClick()
-        compose.onNodeWithText("Average delay", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Delay history").assertIsDisplayed()
+        compose.onNodeWithText("Average delay", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Destination average", substring = true).assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Show delay history").assertExists()
 
         compose.onNodeWithText("Settings").performClick()
         compose.onNodeWithText("Search Train").assertDoesNotExist()
@@ -435,7 +454,9 @@ class MockWorkflowsTest {
         val designKey = "theme_background_design"
         val previousMotion = preferences.getString(motionKey, null)
         val previousDesign = preferences.getString(designKey, null)
-        val warning = compose.onNodeWithContentDescription("Animated backgrounds may use more battery")
+        val artworkKey = "theme_background_artwork"
+        val previousArtwork = preferences.getString(artworkKey, null)
+        val warning = compose.onNodeWithContentDescription("Moving backgrounds may use more battery")
         try {
             compose.runOnIdle { preferences.edit().remove(motionKey).putString(designKey, "WAVES").commit() }
             compose.activityRule.scenario.recreate()
@@ -446,28 +467,37 @@ class MockWorkflowsTest {
             warning.assertDoesNotExist()
 
             motion.performClick()
-            compose.onNodeWithText("Animated").performClick()
-            compose.onNodeWithText("Enable animated backgrounds?").assertIsDisplayed()
+            compose.onNodeWithText("Moving").performClick()
+            compose.onNodeWithText("Enable moving backgrounds?").assertIsDisplayed()
             compose.onNodeWithText("Cancel").performClick()
             motion.performScrollTo().assertTextContains("Static")
             warning.assertDoesNotExist()
 
             motion.performClick()
-            compose.onNodeWithText("Animated").performClick()
-            compose.onNodeWithText("Enable animation").performClick()
-            motion.performScrollTo().assertTextContains("Animated")
+            compose.onNodeWithText("Moving").performClick()
+            compose.onNodeWithText("Enable motion").performClick()
+            motion.performScrollTo().assertTextContains("Moving")
             warning.assertDoesNotExist()
             compose.activityRule.scenario.recreate()
-            motion.performScrollTo().assertTextContains("Animated")
+            motion.performScrollTo().assertTextContains("Moving")
             warning.assertDoesNotExist()
 
             motion.performClick()
             compose.onNodeWithText("Static").performClick()
             motion.performScrollTo().assertTextContains("Static")
             warning.assertDoesNotExist()
+            val artwork = compose.onNodeWithText("Background Image")
+            listOf("Coastal Sunrise", "Hill Country", "Night Express").forEach { scene ->
+                artwork.performScrollTo().performClick()
+                compose.onNodeWithText(scene).performClick()
+                artwork.assertTextContains(scene)
+            }
+            compose.activityRule.scenario.recreate()
+            artwork.performScrollTo().assertTextContains("Night Express")
+            compose.onNodeWithText("Import background").performScrollTo().assertIsDisplayed()
         } finally {
             compose.runOnIdle {
-                preferences.edit().putString(motionKey, previousMotion).putString(designKey, previousDesign).commit()
+                preferences.edit().putString(motionKey, previousMotion).putString(designKey, previousDesign).putString(artworkKey, previousArtwork).commit()
             }
         }
     }
@@ -476,7 +506,8 @@ class MockWorkflowsTest {
     fun settingsThemePersistsAndClockFormatsChange() {
         val preferences = compose.activity.getSharedPreferences("railexpert", 0)
         val previousClock = preferences.getString("clock_format", null)
-        val themeKeys = listOf("appearance", "theme_palette", "theme_background", "theme_background_design", "theme_background_motion")
+        val themeKeys = listOf("appearance", "theme_palette", "theme_background", "theme_background_design",
+            "theme_background_motion", "theme_background_artwork", "theme_background_import")
         val previousTheme = themeKeys.associateWith { preferences.getString(it, null) }
         try {
             compose.onNodeWithText("Settings").performClick()

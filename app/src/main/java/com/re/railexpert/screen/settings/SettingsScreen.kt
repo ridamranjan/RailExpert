@@ -21,7 +21,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.re.railexpert.BackBubble
-import com.re.railexpert.Hero
+import com.re.railexpert.LandingHeader
 import com.re.railexpert.Panel
 import com.re.railexpert.Section
 import com.re.railexpert.screen.common.ClockFormat
@@ -66,7 +66,7 @@ internal fun SettingsScreen(
             ) {
                 when (page) {
                     SettingsPage.HOME -> {
-                        Hero("Preferences", "Settings", "Manage appearance, journey preferences and support.")
+                        LandingHeader("Settings") { SearchIcon(SearchGlyph.SETTINGS, Modifier.size(32.dp)) }
                         SettingsRow("App Theme", "Appearance, colors and background", SettingsGlyph.THEME) {
                             navigate(SettingsPage.THEME)
                         }

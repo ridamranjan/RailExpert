@@ -1,6 +1,18 @@
 package com.re.railexpert.screen.others.traindelays
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.font.FontWeight
+import com.re.railexpert.screen.track.StopMarker
+import com.re.railexpert.screen.track.drawStopMarker
+import com.re.railexpert.screen.track.trackTrains
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -9,17 +21,12 @@ import androidx.compose.ui.unit.dp
 import com.re.railexpert.screen.others.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalFocusManager
 import com.re.railexpert.backend.BackendConfig
 import com.re.railexpert.screen.common.RailSuggestion
 import com.re.railexpert.screen.common.RailSuggestionField
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import java.text.NumberFormat
-import java.util.Locale
 import kotlinx.coroutines.CancellationException
-import kotlin.math.roundToInt
 
 private val delaySamples = mapOf(
     "11020" to listOf(12, 0, 28, 8),
@@ -27,7 +34,6 @@ private val delaySamples = mapOf(
     "12002" to listOf(0, 4, 0, 8),
     "11019" to listOf(18, 23, 6, 0)
 )
-private val sampleDate = DateTimeFormatter.ofPattern("EEE, d MMM", Locale.ENGLISH)
 
 @Composable
 internal fun TrainDelaysScreen(back: () -> Unit) {
@@ -56,7 +62,45 @@ internal fun TrainDelaysScreen(back: () -> Unit) {
     }
     val showHistory: () -> Unit = { focus.clearFocus(); submitted = true; attempt++ }
 
-    OtherScreen("Train Delays", back) { insets ->
+    if (submitted && number != null) {
+        val close = { submitted = false }
+        BackHandler(onBack = close)
+        val sample = remember(number, delays) {
+            if (api != null || delays == null) null else {
+                val stops = trackTrains.firstOrNull { it.number == number }?.route.orEmpty().filterNot { it.intermediate }
+                val stations = stops.mapIndexed { index, stop ->
+                    val sampleIndex = index * delays.lastIndex / stops.lastIndex.coerceAtLeast(1)
+                    val minutes = delays[sampleIndex].toDouble()
+                    StationDelay(stop.station.code, stop.station.name, minutes.takeIf { stop.arrival != null },
+                        minutes.takeIf { stop.departure != null })
+                }
+                TrainDelayReport(train?.name.orEmpty(), "Sample delay history", null, delays.average(),
+                    delays.last().toDouble(), stations)
+            }
+        }
+        val data = if (api == null) sample else report?.getOrNull()
+        OtherScreen("Delay history", close, titleIcon = OtherFeatureIcon.DELAYS) { insets ->
+            when {
+                data != null -> DelayResults(number, data, train?.name, insets)
+                else -> Column(Modifier.fillMaxSize().padding(insets).padding(16.dp)) {
+                    OtherPanel {
+                        when {
+                            api == null -> Text("No sample delay history for this train. Try train 11020.")
+                            report == null -> CircularProgressIndicator()
+                            else -> {
+                                val message = report?.exceptionOrNull() as? java.io.IOException
+                                Text(message?.message ?: "Could not load delay history.")
+                                TextButton(showHistory) { Text("Retry") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    OtherScreen("Train Delays", back, titleIcon = OtherFeatureIcon.DELAYS) { insets ->
         Column(Modifier.fillMaxSize().padding(insets).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             OtherResultHeader("Delay history", if (api == null) "Sample arrivals" else "RailKit averages",
@@ -73,76 +117,70 @@ internal fun TrainDelaysScreen(back: () -> Unit) {
                     catalog == null -> CircularProgressIndicator()
                     else -> Text("Train directory is unavailable.")
                 }
-                Button(showHistory, Modifier.fillMaxWidth(), enabled = (directory != null || api != null) &&
-                    query.isNotBlank() && (api == null || !submitted || number == null || report != null)) {
+                Button(showHistory, Modifier.fillMaxWidth(), enabled = (directory != null || api != null) && query.isNotBlank()) {
                     Text("Show delay history")
                 }
             }
-            if (submitted) {
-                if (api != null) {
-                    val data = report?.getOrNull()
-                    when {
-                        number == null -> OtherPanel { Text("Choose a train name or enter its five-digit number.") }
-                        report == null -> OtherPanel { CircularProgressIndicator() }
-                        data == null -> OtherPanel {
-                            val message = report?.exceptionOrNull() as? java.io.IOException
-                            Text(message?.message ?: "Could not load delay history.")
-                            TextButton(showHistory) { Text("Retry") }
-                        }
-                        else -> LiveDelayResults(number, data, train?.name)
-                    }
-                } else if (train == null || delays == null) {
-                    OtherPanel {
-                        Text(if (train == null) "Choose a train from the directory."
-                        else "No sample delay history for this train. Try train 11020.")
-                    }
-                } else {
-                    OtherPanel {
-                        Text(train.label, style = MaterialTheme.typography.titleMedium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OtherBadge("Average delay ${delays.average().roundToInt()} min")
-                            OtherBadge("Longest ${delays.max()} min", alert = true)
-                        }
-                    }
-                    val today = LocalDate.now(otherRailZone)
-                    delays.forEachIndexed { index, minutes ->
-                        OtherPanel {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically) {
-                                Text(today.minusDays(index + 1L).format(sampleDate))
-                                OtherBadge(if (minutes == 0) "On time" else "$minutes min late", alert = minutes >= 15)
-                            }
-                        }
-                    }
-                }
-            }
+            if (submitted) OtherPanel { Text("Choose a train name or enter its five-digit number.") }
         }
     }
 }
 
 @Composable
-private fun LiveDelayResults(number: String, data: TrainDelayReport, directoryName: String?) {
+private fun DelayResults(number: String, data: TrainDelayReport, directoryName: String?, insets: PaddingValues) {
+    val colors = MaterialTheme.colorScheme
     val format = remember { NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 } }
-    fun minutes(value: Double) = format.format(value)
-    OtherPanel {
-        val name = data.trainName.ifBlank { directoryName.orEmpty() }
-        Text(listOf(number, name).filter(String::isNotBlank).joinToString(" · "), style = MaterialTheme.typography.titleMedium)
-        val subtitle = listOfNotNull(data.period.ifBlank { null }, data.totalRuns?.let { "$it completed runs" })
-        if (subtitle.isNotEmpty()) Text(subtitle.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
-        if (data.averageMinutes != null || data.destinationArrivalMinutes != null) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                data.averageMinutes?.let { OtherBadge("Average delay ${minutes(it)} min") }
-                data.destinationArrivalMinutes?.let { OtherBadge("Destination avg. ${minutes(it)} min") }
+    fun minutes(value: Double) = "${format.format(value)} min"
+    LazyColumn(Modifier.fillMaxSize().padding(insets), contentPadding = PaddingValues(16.dp)) {
+        item {
+            Surface(shape = RoundedCornerShape(24.dp), color = colors.primaryContainer,
+                contentColor = colors.onPrimaryContainer, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.background(Brush.linearGradient(listOf(
+                    colors.onPrimaryContainer.copy(alpha = .10f), colors.primaryContainer
+                ))).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Train $number", style = MaterialTheme.typography.labelLarge)
+                    Text(data.trainName.ifBlank { directoryName ?: number },
+                        style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    val subtitle = listOfNotNull(data.period.ifBlank { null }, data.totalRuns?.let { "$it completed runs" })
+                    if (subtitle.isNotEmpty()) Text(subtitle.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OtherBadge("Average delay ${data.averageMinutes?.let(::minutes) ?: "—"}")
+                        OtherBadge("Destination average ${data.destinationArrivalMinutes?.let(::minutes) ?: "—"}")
+                    }
+                }
             }
+            Text("Station delay averages", Modifier.padding(top = 22.dp, bottom = 8.dp),
+                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            if (data.stations.isEmpty()) Text("No station delay averages were reported.")
         }
-    }
-    if (data.stations.isEmpty()) OtherPanel { Text("No station delay averages were reported.") }
-    data.stations.forEach { station ->
-        OtherPanel {
-            Text("${station.code} · ${station.name}", style = MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                station.arrivalMinutes?.let { OtherBadge("Arrival ${minutes(it)} min", alert = it >= 15) }
-                station.departureMinutes?.let { OtherBadge("Departure ${minutes(it)} min", alert = it >= 15) }
+        itemsIndexed(data.stations) { index, station ->
+            val first = index == 0
+            val last = index == data.stations.lastIndex
+            val marker = when {
+                last -> StopMarker.FLAG
+                first -> StopMarker.TRAIN
+                else -> StopMarker.CURRENT
+            }
+            Surface(
+                Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(topStart = if (first) 20.dp else 0.dp, topEnd = if (first) 20.dp else 0.dp,
+                    bottomStart = if (last) 20.dp else 0.dp, bottomEnd = if (last) 20.dp else 0.dp),
+                color = if (index % 2 == 0) colors.surfaceContainerLow else colors.surface
+            ) {
+                Column(Modifier.drawBehind {
+                    val center = Offset(23.dp.toPx(), 26.dp.toPx())
+                    drawLine(colors.primary, Offset(center.x, if (first) center.y else 0f),
+                        Offset(center.x, if (last) center.y else size.height), strokeWidth = 2.dp.toPx())
+                    drawStopMarker(center, colors.primary, colors.surface, marker)
+                }.padding(start = 44.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("${station.code} · ${station.name}", style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        station.arrivalMinutes?.let { OtherBadge("Arrival ${minutes(it)}", alert = it >= 15) }
+                        station.departureMinutes?.let { OtherBadge("Departure ${minutes(it)}", alert = it >= 15) }
+                    }
+                }
             }
         }
     }

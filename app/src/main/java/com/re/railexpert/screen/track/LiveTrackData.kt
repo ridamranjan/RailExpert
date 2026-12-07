@@ -29,7 +29,7 @@ internal class TrackLookup(
         val outsideNtes = date.isBefore(LocalDate.now(trackZone).minusDays(5))
         if (!outsideNtes) {
             val ntes = api.live(timetable.number, date)
-            if (ntes != null) return ntes.toTrackRun(timetable.number, date)
+            if (ntes != null) return ntes.toTrackRun(timetable.number, date).withTimetableCoordinates(timetable)
         }
         val v2 = try {
             api.live(timetable.number, date, v2 = true)?.toV2TrackRun(timetable.number, date)
@@ -39,11 +39,21 @@ internal class TrackLookup(
             if (!outsideNtes) throw failure
             return fallback("Outside the NTES reporting window. RailKit v2 could not provide a report.")
         }
-        return v2 ?: fallback(if (outsideNtes) "Outside the NTES reporting window. RailKit v2 has no report."
+        return v2?.withTimetableCoordinates(timetable) ?: fallback(if (outsideNtes) "Outside the NTES reporting window. RailKit v2 has no report."
             else "NTES and RailKit v2 have no live report for this run.")
     }
 
     fun fallback(note: String): SampleTrain = timetable.copy(timetable = TrackTimetable(origin, note))
+}
+
+internal fun SampleTrain.withTimetableCoordinates(timetable: SampleTrain): SampleTrain {
+    val byStation = timetable.route.associateBy { it.station.canonicalCode }
+    return copy(route = route.map { stop ->
+        val scheduled = byStation[stop.station.canonicalCode]
+        if (stop.mapPoint() == null && scheduled?.mapPoint() != null) {
+            stop.copy(latitude = scheduled.latitude, longitude = scheduled.longitude)
+        } else stop
+    })
 }
 
 internal suspend fun TrackApi.lookup(number: String): TrackLookup {

@@ -8,6 +8,14 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.draw.clip
+import com.re.railexpert.R
+import com.re.railexpert.screen.common.SearchGlyph
+import com.re.railexpert.screen.common.SearchIcon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -35,7 +43,6 @@ import com.re.railexpert.data.station.StationEntry
 import com.re.railexpert.backend.BackendConfig
 import com.re.railexpert.screen.track.TrackGlyph
 import com.re.railexpert.screen.track.TrackIcon
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 import java.time.Instant
 import java.time.LocalDate
@@ -90,13 +97,6 @@ internal fun SeatResultsScreen(search: SeatSearch, from: StationEntry, to: Stati
     val reports = remember(refreshHistory) { refreshHistory.map(DateRefresh::decode).associateBy(DateRefresh::day) }
     val daysScroll = rememberLazyListState(initialFirstVisibleItemIndex = dates.indexOf(date).coerceAtLeast(0))
     var refreshAt by rememberSaveable { mutableLongStateOf(0L) }
-    val cooldown by produceState(0L, refreshAt) {
-        do {
-            val left = (refreshAt - SystemClock.elapsedRealtime()).coerceAtLeast(0)
-            value = (left + 999) / 1_000
-            if (left != 0L) delay((left - (value - 1) * 1_000).coerceAtLeast(1))
-        } while (left != 0L)
-    }
     val colors = MaterialTheme.colorScheme
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -111,11 +111,18 @@ internal fun SeatResultsScreen(search: SeatSearch, from: StationEntry, to: Stati
                             IconButton(onBack, Modifier.semantics { contentDescription = "Back" }) { TrackIcon(TrackGlyph.BACK) }
                         },
                         actions = {
-                            if (cooldown > 0) Text("${cooldown}s", style = MaterialTheme.typography.labelMedium)
+                            Surface(shape = RoundedCornerShape(14.dp), color = colors.tertiaryContainer,
+                                contentColor = colors.onTertiaryContainer) {
+                                Column(Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("Quota", style = MaterialTheme.typography.labelSmall)
+                                    Text(search.quota.name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                }
+                            }
                             IconButton(
                                 onClick = {
                                     val elapsed = SystemClock.elapsedRealtime()
-                                    if (elapsed >= refreshAt) {
+                                    if (candidates.isNotEmpty() && elapsed >= refreshAt) {
                                         refreshAt = elapsed + 60_000L
                                         val visible = daysScroll.layoutInfo.visibleItemsInfo.mapNotNull { dates.getOrNull(it.index) }
                                             .map(LocalDate::toEpochDay).plus(selected).distinct()
@@ -127,7 +134,6 @@ internal fun SeatResultsScreen(search: SeatSearch, from: StationEntry, to: Stati
                                         refreshHistory = ArrayList(changed.values.map(DateRefresh::encode))
                                     }
                                 },
-                                enabled = candidates.isNotEmpty() && cooldown == 0L,
                                 modifier = Modifier.semantics { contentDescription = "Refresh availability" }
                             ) { TrackIcon(TrackGlyph.REFRESH) }
                         },
@@ -213,23 +219,45 @@ private fun SeatBookingDialog(booking: SeatBooking, dismiss: () -> Unit) {
         onDismissRequest = dismiss,
         title = { Text("Continue to booking?") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("${booking.number} · ${booking.name}", fontWeight = FontWeight.SemiBold)
                 Text("${booking.from} → ${booking.to} · $date")
                 Text("${booking.cabin} · ${booking.quota.label} (${booking.quota.name})")
-                Text("ConfirmTkt opens with these journey details. You can also enter them on IRCTC.")
-                TextButton({ open(Uri.parse("https://www.irctc.co.in/nget/train-search")) },
-                    contentPadding = PaddingValues(0.dp)) {
-                    Text("Open IRCTC")
+                HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                BookingOption("Open ConfirmTkt", "Continue with journey details", R.drawable.booking_confirmtkt) {
+                    open(booking.confirmTktUrl)
+                }
+                BookingOption("Open IRCTC", "Enter journey details on IRCTC", R.drawable.booking_irctc) {
+                    open(Uri.parse("https://www.irctc.co.in/nget/train-search"))
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
-            TextButton({ open(booking.confirmTktUrl) }) { Text("Open ConfirmTkt") }
-        },
-        dismissButton = { TextButton(dismiss) { Text("Cancel") } }
+            FilledTonalButton(dismiss, colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer
+            )) { Text("Cancel") }
+        }
     )
+}
+
+@Composable
+private fun BookingOption(title: String, detail: String, logo: Int, open: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(onClick = open, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+        color = colors.surface, border = BorderStroke(1.dp, colors.outlineVariant)) {
+        Row(Modifier.padding(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Image(painterResource(logo), contentDescription = null,
+                modifier = Modifier.size(38.dp).clip(RoundedCornerShape(9.dp)))
+            Column(Modifier.weight(1f)) {
+                Text(title, fontWeight = FontWeight.SemiBold)
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
+            SearchIcon(SearchGlyph.NEXT)
+        }
+    }
 }
 
 @Composable
@@ -278,7 +306,8 @@ private fun SeatJourneyCard(
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SeatIdentifier(journey.train.number, journey.train.name, train = true)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.surfaceContainerLow)
+                .padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(timetableTime(journey.departure.departure), fontWeight = FontWeight.SemiBold)
                     SeatIdentifier(from.code, from.name)
@@ -296,14 +325,14 @@ private fun SeatJourneyCard(
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(schedule?.classes ?: journey.classes, key = { it }) { cabin ->
                         if (live == null) {
-                            ClassSeatCard(cabin, quota, seatPreview(journey, cabin, quota, date, refresh?.revision ?: 0),
+                            ClassSeatCard(cabin, seatPreview(journey, cabin, quota, date, refresh?.revision ?: 0),
                                 refresh?.at, onBooking = { onBooking(cabin) })
                         } else {
                             LaunchedEffect(live, journey, cabin, date, refresh) {
                                 live.check(journey, cabin, date, refresh?.at ?: 0L)
                             }
                             val result = live.result(journey, cabin, date)
-                            ClassSeatCard(cabin, quota, result?.quote, result?.checkedAt, live = true, message = result?.message,
+                            ClassSeatCard(cabin, result?.quote, result?.checkedAt, live = true, message = result?.message,
                                 onBooking = { onBooking(cabin) })
                         }
                     }
@@ -337,7 +366,7 @@ internal fun SeatIdentifier(code: String, label: String, train: Boolean = false)
 }
 
 @Composable
-private fun ClassSeatCard(cabin: String, quota: SeatQuota, seats: MockSeat?, refreshedAt: Long?,
+private fun ClassSeatCard(cabin: String, seats: MockSeat?, refreshedAt: Long?,
                           live: Boolean = false, message: String? = null, onBooking: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val accent = seats?.status?.accent(colors.surfaceContainer) ?: colors.onSurfaceVariant
@@ -349,7 +378,7 @@ private fun ClassSeatCard(cabin: String, quota: SeatQuota, seats: MockSeat?, ref
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)) {
-                Text("$cabin · ${quota.name}", Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                Text(cabin, Modifier.weight(1f), fontWeight = FontWeight.Bold)
                 seats?.fare?.let { Text("₹$it") }
             }
             Text(railwayTextTime(seats?.label ?: message ?: "Checking availability…"), fontWeight = FontWeight.SemiBold,

@@ -5,15 +5,31 @@ local.properties
 
 # Gradle and generated Android output
 .gradle/
+.kotlin/
 build/
 captures/
 .externalNativeBuild/
 .cxx/
+*.apk
+*.aab
+
+# Local Worker configuration and signing material
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.wrangler/
+keystore.properties
+key.properties
+*.jks
+*.keystore
+*.p12
 
 # Local OS metadata
 .DS_Store
-
-.kotlin/
+Thumbs.db
 
 # Local agent guide
 /AGENTS.md

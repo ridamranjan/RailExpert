@@ -21,7 +21,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
-import com.re.railexpert.BackBubble
+import com.re.railexpert.data.station.StationCatalog
+import com.re.railexpert.screen.others.rememberOtherStations
 
 @Composable
 private fun PnrHeader(onAdd: () -> Unit) {
@@ -79,6 +80,10 @@ internal fun SavedPnrScreen(
         return
     }
 
+    val needsCodes = saved.any { it.snapshot?.let { data ->
+        data.sourceCode.isBlank() || data.destinationCode.isBlank()
+    } == true }
+    val directory = if (needsCodes) rememberOtherStations()?.getOrNull() else null
     val now = java.time.ZonedDateTime.now(railwayZone)
     val grouped = saved.groupBy { it.phase(now) }
     JourneyPhase.entries.forEach { phase ->
@@ -96,7 +101,7 @@ internal fun SavedPnrScreen(
                 }
                 if (expanded) journeys.forEach { reservation ->
                     key(reservation.pnr) {
-                        SavedJourneyCard(reservation, { onOpen(reservation.pnr) }) { onAction(it, reservation) }
+                        SavedJourneyCard(reservation, { onOpen(reservation.pnr) }, directory) { onAction(it, reservation) }
                     }
                 }
             }
@@ -106,7 +111,12 @@ internal fun SavedPnrScreen(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun SavedJourneyCard(reservation: MockReservation, onOpen: (() -> Unit)?, onAction: (PnrAction) -> Unit) {
+internal fun SavedJourneyCard(
+    reservation: MockReservation,
+    onOpen: (() -> Unit)?,
+    stationDirectory: StationCatalog? = null,
+    onAction: (PnrAction) -> Unit
+) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val handleClick = if (onOpen == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onOpen)
@@ -128,7 +138,12 @@ internal fun SavedJourneyCard(reservation: MockReservation, onOpen: (() -> Unit)
                 }
                 PnrActionButton(PnrAction.DELETE) { onAction(PnrAction.DELETE) }
             }
-            Text("${reservation.source} → ${reservation.destination}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            val snapshot = reservation.snapshot
+            val source = snapshot?.sourceCode?.ifBlank { stationDirectory?.resolve(reservation.source)?.code ?: "—" } ?: "BBS"
+            val destination = snapshot?.destinationCode?.ifBlank { stationDirectory?.resolve(reservation.destination)?.code ?: "—" } ?: "CSMT"
+            val route = if (reservation.location == PnrLocation.ACTIVE) "$source → $destination"
+                else "${reservation.source} → ${reservation.destination}"
+            Text(route, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(reservation.snapshot?.let { pnrSchedule(it.field("dateOfJourney"), it.field("departureTime")) }
                     ?: journeyTimeLabel(reservation.departure), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)

@@ -15,7 +15,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-internal enum class SearchGlyph { SEARCH, FILTER, SORT, HISTORY, CLOSE, NEXT, CALENDAR, QUOTA, SEAT, TRAIN, APPEARANCE, RESET, WARNING }
+internal enum class SearchGlyph {
+    SEARCH, FILTER, SORT, HISTORY, CLOSE, NEXT, CALENDAR, QUOTA, SEAT, TRAIN, APPEARANCE, SETTINGS, IMPORT, RESET, WARNING
+}
 
 @Composable
 internal fun SearchIcon(glyph: SearchGlyph, modifier: Modifier = Modifier) {
@@ -53,9 +55,21 @@ internal fun SearchIcon(glyph: SearchGlyph, modifier: Modifier = Modifier) {
                 ring(12, 12, 8)
                 drawArc(ink, -90f, 180f, true, point(4, 4), androidx.compose.ui.geometry.Size(16 * scale, 16 * scale))
             }
+            SearchGlyph.SETTINGS -> {
+                ring(12, 12, 7)
+                ring(12, 12, 3)
+                line(12, 2, 12, 5); line(12, 19, 12, 22)
+                line(2, 12, 5, 12); line(19, 12, 22, 12)
+                line(5, 5, 7, 7); line(17, 17, 19, 19)
+                line(19, 5, 17, 7); line(5, 19, 7, 17)
+            }
             SearchGlyph.WARNING -> {
                 line(12, 3, 22, 20); line(22, 20, 2, 20); line(2, 20, 12, 3)
                 line(12, 9, 12, 13); drawCircle(ink, scale, point(12, 16))
+            }
+            SearchGlyph.IMPORT -> {
+                line(12, 3, 12, 14); line(8, 10, 12, 14); line(12, 14, 16, 10)
+                line(4, 14, 4, 20); line(4, 20, 20, 20); line(20, 20, 20, 14)
             }
             SearchGlyph.RESET -> {
                 drawArc(ink, -160f, 295f, false, point(4, 4), androidx.compose.ui.geometry.Size(16 * scale, 16 * scale),

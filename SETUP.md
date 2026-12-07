@@ -17,11 +17,11 @@ Clone the repository and open it in Android Studio. Let Android Studio generate 
 sdk.dir=C:/Users/YOUR_NAME/AppData/Local/Android/Sdk
 ```
 
-The repository ignores `local.properties`. Keep machine paths, the configured Worker origin, and credentials out of commits. The adapter reads its token from the environment, so a Worker token is never needed in Android configuration.
+The repository ignores `local.properties`. Keep machine paths, the configured Worker origin, and credentials out of commits. For adapter-based development, set the Worker token in the adapter process environment. Direct access is a separate opt-in for personal debug builds.
 
 ## Offline build
 
-Leave `railexpert.backend` unset to use the bundled directory and sample enquiry flows.
+Leave `railexpert.backend` and `railkit.token` unset to use the bundled directory and sample enquiry flows.
 
 ```powershell
 .\gradlew.bat :app:assembleDebug :app:testDebugUnitTest
@@ -101,13 +101,13 @@ Try a public train lookup in Track Train or an Upcoming Trains station board. Us
 .\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest
 ```
 
-For deterministic end-to-end sample workflows, omit `railexpert.backend`, rebuild, and run the instrumentation suite on a test device.
+For deterministic end-to-end sample workflows, leave both `railexpert.backend` and `railkit.token` unset, rebuild, and run the instrumentation suite on an authorized test device or emulator.
 
 ```powershell
 .\gradlew.bat :app:connectedDebugAndroidTest
 ```
 
-The instrumentation suite includes UI workflows and Android data tests for PNR, journeys, seat and fare results, station reports, and settings. To run a specific test class, pass its fully qualified name.
+The instrumentation suite includes UI workflows and Android data tests for PNR, journeys, seat and fare results, station reports, and settings. Focused checks include `LiveTrackDataTest` for map coordinate handling, `CustomBackgroundTest` for image imports and theme recommendations, and `FareClassDropdownTest` for menu sizing and scrolling. When checking refresh, tap again within the feature’s cooldown and verify that the control stays enabled and the second tap sends no request. To run a specific test class, pass its fully qualified name.
 
 ```powershell
 .\gradlew.bat :app:connectedDebugAndroidTest '-Pandroid.testInstrumentationRunnerArguments.class=com.re.railexpert.SettingsSupportTest'
@@ -133,5 +133,9 @@ Once the HTTPS hostname is configured, set `railexpert.backend` to that origin i
 | The adapter cannot reach RailKit | Check the Worker HTTPS origin and that `RAILKIT_CLIENT_TOKEN` is a valid Worker client token for that environment. Use the train-info check above to isolate the adapter from Android. |
 | The app reports a quota limit | The Worker returned HTTP 429. Check the applicable quota in your Worker account. |
 | Tracking opens a timetable | The selected train run has no usable live report. The footer gives the reason, and the timetable is still available. |
+| A route line has a gap | Check whether both adjacent stops have usable coordinates and whether their reported rail distance supports the map segment. |
 | GPS reports an approximate location or waits for a fix | Check device location and precise permission. Satellite reception depends on the device and its surroundings. |
+| The fare calculator shows several classes | Scroll inside the Class menu to reach the remaining options. |
+| An imported background is still in preview | Choose **Import with recommended theme** or **Import with custom theme** to apply it. |
+| An imported background stays still | Select **Moving** in **Background Motion**. Native GIF and animated WebP playback requires Android 9 or later. |
 | A GitHub link is unavailable | Set `github.repo.URL` to the HTTPS repository URL and rebuild. Access to the linked page follows the repository’s GitHub permissions. |

@@ -12,11 +12,11 @@ import org.junit.Test
 class SettingsSupportTest {
     @Test
     fun formatsPnrClocksEmbeddedInDepartureAndArrivalDates() {
-        assertEquals("Dec 23, 2026 20:35:00",
+        assertEquals("Dec 23, 2026 20:35",
             pnrScheduleLabel("Dec 23, 2026 8:35:00 PM", "", ClockFormat.HOUR_24))
-        assertEquals("Dec 25, 2026 02:33:00",
+        assertEquals("Dec 25, 2026 02:33",
             pnrScheduleLabel("Dec 25, 2026 2:33:00 AM", "", ClockFormat.HOUR_24))
-        assertEquals("Dec 23, 2026 8:35:00 PM",
+        assertEquals("Dec 23, 2026 8:35 PM",
             pnrScheduleLabel("Dec 23, 2026 20:35:00", "", ClockFormat.HOUR_12))
         assertEquals("23 Dec · 20:35", pnrScheduleLabel("2026-12-23", "8:35 PM", ClockFormat.HOUR_24))
     }

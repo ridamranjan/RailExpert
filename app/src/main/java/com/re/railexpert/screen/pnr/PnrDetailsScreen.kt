@@ -19,6 +19,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.re.railexpert.screen.common.railwayTextTime
+import com.re.railexpert.screen.common.LocalClockFormat
 
 import com.re.railexpert.BackBubble
 
@@ -107,10 +108,9 @@ internal fun PnrDetailsScreen(
                     Text("Booking fare", style = MaterialTheme.typography.labelLarge)
                     Text(fareLabel(snapshot.field("bookingFare")), style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold)
-                    Fact("Ticket fare", fareLabel(snapshot.field("ticketFare")))
                 }
             }
-            snapshot.field("bookingDate").takeIf { it.isNotBlank() }?.let { Fact("Booking date", railwayTextTime(it)) }
+            snapshot.field("bookingDate").takeIf { it.isNotBlank() }?.let { Fact("Booking date", LocalClockFormat.current.formatText(it, includeSeconds = false)) }
             snapshot.field("ticketType").takeIf { it.isNotBlank() }?.let { Fact("Ticket type", it) }
         }
     }

@@ -1,6 +1,10 @@
 package com.re.railexpert.screen.others.upcomingtrains
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -87,7 +91,7 @@ private fun UpcomingBoard(station: StationEntry, back: () -> Unit) {
             val delay = listOf(12, 4, 0, 18)[index % 4]
             fun timing(time: String?) = time?.let {
                 BoardTiming(it, LocalTime.parse(it).plusMinutes(delay.toLong()).toString(), delay,
-                    if (delay > 0) "+$delay min" else "On time")
+                    boardDelayLabel(delay))
             }
             BoardTrain(train.number, train.number, train.name,
                 "${train.route.first().station.name} → ${train.route.last().station.name}",
@@ -124,11 +128,9 @@ private fun UpcomingBoard(station: StationEntry, back: () -> Unit) {
     }
     OtherScreen(station.name, back, actions = {
         if (api == null) PreviewRefreshButton(refresh) else {
-            if (refresh.seconds > 0) Text("${refresh.seconds}s", style = MaterialTheme.typography.labelSmall)
             IconButton(onClick = {
-                refresh.refresh()
-                scope.launch { load(force = true) }
-            }, enabled = !loading && refresh.seconds == 0L,
+                if (!loading && refresh.refresh()) scope.launch { load(force = true) }
+            },
                 modifier = Modifier.semantics { contentDescription = "Refresh upcoming trains" }) { TrackIcon(TrackGlyph.REFRESH) }
         }
     }) { padding ->
@@ -167,8 +169,18 @@ private fun UpcomingBoard(station: StationEntry, back: () -> Unit) {
                             Text(train.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                             Text(train.route, style = MaterialTheme.typography.bodySmall)
                         }
-                        OtherBadge(if (train.cancelled) "Cancelled" else "Platform ${train.platform ?: "—"}",
-                            alert = train.cancelled)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            OtherBadge(if (train.cancelled) "Cancelled" else "Platform ${train.platform ?: "—"}",
+                                alert = train.cancelled)
+                            if (train.onTime) {
+                                val green = Color(0xFF39CB72)
+                                Canvas(Modifier.size(18.dp).clearAndSetSemantics { contentDescription = "On time" }) {
+                                    drawCircle(Brush.radialGradient(listOf(green.copy(alpha = .65f), Color.Transparent)))
+                                    drawCircle(green, radius = 4.dp.toPx())
+                                }
+                            }
+                        }
                     }
                     HorizontalDivider()
                     train.arrival?.let { TimingRow("Arrival", it) }
@@ -213,8 +225,11 @@ private fun TimingRow(label: String, timing: BoardTiming) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.labelMedium)
-            Text("Scheduled ${timetableTime(timing.scheduled)} · Expected ${timetableTime(timing.expected)}",
-                style = MaterialTheme.typography.bodySmall)
+            timing.scheduled?.let { Text("Scheduled ${timetableTime(it)}", style = MaterialTheme.typography.bodySmall) }
+            if (timing.showsExpected) {
+                Text("Expected ${timetableTime(timing.expected)}", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+            }
         }
         timing.delayLabel?.let { OtherBadge(it, alert = timing.delayed) }
     }

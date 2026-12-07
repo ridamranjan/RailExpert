@@ -24,6 +24,9 @@ internal fun JSONObject.delayReport(number: String): TrainDelayReport {
     val rows = optJSONArray("stations") ?: throw IOException("The station delay history could not be read.")
     val stations = (0 until rows.length()).mapNotNull { index ->
         val item = rows.optJSONObject(index) ?: return@mapNotNull null
+        if (item.optBoolean("intermediate") || item.optBoolean("isIntermediate") ||
+            !item.optBoolean("isHalt", true) || item.trackValue("type").equals("intermediate", ignoreCase = true)
+        ) return@mapNotNull null
         val code = item.trackValue("stationCode").takeIf { it.isNotBlank() } ?: return@mapNotNull null
         val arrival = item.optJSONObject("arrival").finiteMinutes("averageDelayMinutes")
         val departure = item.optJSONObject("departure").finiteMinutes("averageDelayMinutes")

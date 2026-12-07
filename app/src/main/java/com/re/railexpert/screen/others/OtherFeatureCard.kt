@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -27,8 +28,9 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.re.railexpert.screen.common.SearchGlyph
+import com.re.railexpert.screen.common.SearchIcon
 
 internal enum class OtherFeatureIcon(val darkInk: Long, val lightInk: Long) {
     UPCOMING(0xFF9CE6BE, 0xFF195A40),
@@ -54,22 +56,29 @@ internal fun OtherFeatureCard(title: String, icon: OtherFeatureIcon, open: () ->
         Column(
             modifier = Modifier.fillMaxWidth().heightIn(min = 164.dp)
                 .background(Brush.verticalGradient(listOf(tintedSurface, colors.surface)))
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Surface(
-                modifier = Modifier.size(66.dp),
-                shape = RoundedCornerShape(18.dp),
-                color = accent.copy(alpha = .15f).compositeOver(tintedSurface)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(contentAlignment = Alignment.Center) { FeatureGlyph(icon, accent) }
+                Surface(
+                    modifier = Modifier.size(54.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    color = accent.copy(alpha = .15f).compositeOver(tintedSurface)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        FeatureGlyph(icon, accent, Modifier.size(30.dp))
+                    }
+                }
+                SearchIcon(SearchGlyph.NEXT)
             }
             Text(
                 title,
                 style = MaterialTheme.typography.titleMedium,
                 color = colors.onSurface,
-                textAlign = TextAlign.Center,
                 fontWeight = FontWeight.SemiBold
             )
         }

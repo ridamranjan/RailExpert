@@ -8,7 +8,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -46,27 +45,35 @@ internal fun StationAmenitiesScreen(back: () -> Unit) {
     }
 }
 
-internal enum class FacilityIcon { SEAT, WATER, BED, RESTROOM, ACCESS, LIFT, STAIRS, INFO, PARKING, FOOD }
+internal enum class FacilityIcon {
+    COMFORT, MOBILITY, TICKETING, STATION, REFRESHMENTS, CONNECTIONS,
+    SEAT, BENCH, WATER, BED, RESTROOM, ACCESS, LIFT, STAIRS, INFO, PARKING, FOOD,
+    FAN, BRIDGE, SUBWAY, CATEGORY, PLATFORM, PEOPLE, TICKET, RESERVATION, VENDING, DISPLAY, ATM, ENTRY, EXIT, RAMP
+}
 internal data class Facility(val label: String, val value: String, val detail: String, val icon: FacilityIcon, val available: Boolean = true)
 internal data class FacilityGroup(val title: String, val summary: String, val icon: FacilityIcon, val facilities: List<Facility>)
 
 private val sampleAmenities = listOf(
-    FacilityGroup("Passenger facilities", "Places to wait, rest and find water", FacilityIcon.SEAT, listOf(
+    FacilityGroup("Waiting & rest", "Seating and rooms", FacilityIcon.COMFORT, listOf(
         Facility("Waiting rooms", "2 rooms", "Sample rooms near the main concourse.", FacilityIcon.SEAT),
+        Facility("Retiring rooms", "Unavailable", "No retiring room is included in this sample.", FacilityIcon.BED, false)
+    )),
+    FacilityGroup("Food, water & sanitation", "Refreshments and toilets", FacilityIcon.REFRESHMENTS, listOf(
         Facility("Drinking water", "Available", "Sample water points on platforms 1 and 2.", FacilityIcon.WATER),
-        Facility("Retiring rooms", "Unavailable", "No retiring room is included in this sample.", FacilityIcon.BED, false),
-        Facility("Toilets", "3 facilities", "Sample facilities near the entrance and platform 1.", FacilityIcon.RESTROOM)
-    )),
-    FacilityGroup("Accessibility", "Assistance and step-free connections", FacilityIcon.ACCESS, listOf(
-        Facility("Wheelchairs", "Available", "Sample wheelchair assistance at the enquiry desk.", FacilityIcon.ACCESS),
-        Facility("Lifts", "1 lift", "Sample access from the main footbridge.", FacilityIcon.LIFT),
-        Facility("Escalators", "0", "No escalators are shown in this sample.", FacilityIcon.STAIRS, false),
-        Facility("Step-free access", "Available", "Sample access at the main entrance.", FacilityIcon.ACCESS)
-    )),
-    FacilityGroup("Travel services", "Help, parking and refreshments", FacilityIcon.INFO, listOf(
-        Facility("Enquiry counter", "1 counter", "Sample passenger information desk in the concourse.", FacilityIcon.INFO),
-        Facility("Parking", "Available", "Sample parking outside the main entrance.", FacilityIcon.PARKING),
+        Facility("Toilets", "3 facilities", "Sample facilities near the entrance and platform 1.", FacilityIcon.RESTROOM),
         Facility("Food stalls", "2 stalls", "Sample food stalls around the concourse.", FacilityIcon.FOOD)
+    )),
+    FacilityGroup("Accessibility", "Assistance and step-free access", FacilityIcon.MOBILITY, listOf(
+        Facility("Wheelchairs", "Available", "Sample wheelchair assistance at the enquiry desk.", FacilityIcon.ACCESS),
+        Facility("Step-free access", "Available", "Sample access at the main entrance.", FacilityIcon.RAMP)
+    )),
+    FacilityGroup("Station access", "Connections and parking", FacilityIcon.CONNECTIONS, listOf(
+        Facility("Lifts", "1 lift", "Sample access from the main footbridge.", FacilityIcon.LIFT),
+        Facility("Escalators", "Unavailable", "No escalators are shown in this sample.", FacilityIcon.STAIRS, false),
+        Facility("Parking", "Available", "Sample parking outside the main entrance.", FacilityIcon.PARKING)
+    )),
+    FacilityGroup("Tickets & assistance", "Passenger help", FacilityIcon.TICKETING, listOf(
+        Facility("Enquiry counter", "1 counter", "Sample passenger information desk in the concourse.", FacilityIcon.INFO)
     ))
 )
 
@@ -74,45 +81,54 @@ internal fun JSONObject.facilityGroups(): List<FacilityGroup> {
     val format = NumberFormat.getIntegerInstance()
     fun count(key: String, label: String, icon: FacilityIcon): Facility? {
         val quantity = optLong(key, -1).takeIf { it >= 0 } ?: return null
-        return Facility(label, format.format(quantity), "Reported station count", icon, quantity > 0)
+        return Facility(label, if (quantity > 0) format.format(quantity) else "Unavailable",
+            if (quantity > 0) "Reported station count" else "Reported station count: 0", icon, quantity > 0)
     }
     fun available(key: String, label: String, icon: FacilityIcon): Facility? {
         val present = opt(key) as? Boolean ?: return null
         return Facility(label, if (present) "Available" else "Unavailable", "Availability reported by RailKit", icon, present)
     }
-    fun text(key: String, label: String): Facility? = opt(key)?.takeUnless { it == JSONObject.NULL }
+    fun text(key: String, label: String, icon: FacilityIcon): Facility? = opt(key)?.takeUnless { it == JSONObject.NULL }
         ?.toString()?.takeIf { it.isNotBlank() }?.let {
-            Facility(label, it, "Station information reported by RailKit", FacilityIcon.INFO)
+            val present = !it.trim().lowercase().let { value -> value in setOf("not available", "unavailable") }
+            Facility(label, it, "Station information reported by RailKit", icon, present)
         }
     return listOf(
-        FacilityGroup("Passenger facilities", "Waiting, rest and drinking water", FacilityIcon.SEAT, listOfNotNull(
+        FacilityGroup("Waiting & rest", "Seating and rooms", FacilityIcon.COMFORT, listOfNotNull(
             count("waitingRoomSeatCount", "Waiting room seats", FacilityIcon.SEAT),
-            count("seatingCapacity", "Total passenger seating", FacilityIcon.SEAT),
-            count("waterFacilityCount", "Water points", FacilityIcon.WATER),
+            count("seatingCapacity", "Total passenger seating", FacilityIcon.BENCH),
             count("retiringRoomCount", "Retiring rooms", FacilityIcon.BED),
+            count("fanCount", "Fans", FacilityIcon.FAN)
+        )),
+        FacilityGroup("Food, water & sanitation", "Refreshments and toilets", FacilityIcon.REFRESHMENTS, listOfNotNull(
+            count("waterFacilityCount", "Water points", FacilityIcon.WATER),
             count("toiletCount", "Toilets", FacilityIcon.RESTROOM),
-            count("fanCount", "Fans", FacilityIcon.INFO)
+            available("foodPlazaAvailable", "Food plaza", FacilityIcon.FOOD)
         )),
-        FacilityGroup("Accessibility", "Assistance and station connections", FacilityIcon.ACCESS, listOfNotNull(
+        FacilityGroup("Accessibility", "Assistance and step-free access", FacilityIcon.MOBILITY, listOfNotNull(
             available("wheelchairAvailable", "Wheelchairs", FacilityIcon.ACCESS),
-            count("liftCount", "Lifts", FacilityIcon.LIFT),
-            count("escalatorCount", "Escalators", FacilityIcon.STAIRS),
-            count("footOverBridgeCount", "Foot overbridges", FacilityIcon.STAIRS),
-            count("subwayCount", "Subways", FacilityIcon.STAIRS)
+            count("liftCount", "Lifts", FacilityIcon.LIFT)
         )),
-        FacilityGroup("Travel services", "Platforms, tickets and refreshments", FacilityIcon.INFO, listOfNotNull(
-            text("stationCategory", "Station category"), text("platforms", "Platforms"),
-            count("dailyPassengerCount", "Daily passengers", FacilityIcon.INFO),
-            count("enquiryOfficeCount", "Enquiry offices", FacilityIcon.INFO),
-            count("bookingWindowCount", "Booking windows", FacilityIcon.INFO),
-            available("passengerReservationWindowAvailable", "Reservation window", FacilityIcon.INFO),
-            available("cashCoinSmartCardTicketVendingMachineAvailable", "Ticket vending machine", FacilityIcon.INFO),
-            available("electronicTrainDisplayAvailable", "Train displays", FacilityIcon.INFO),
-            count("atmCount", "ATMs", FacilityIcon.INFO),
+        FacilityGroup("Station access", "Connections and parking", FacilityIcon.CONNECTIONS, listOfNotNull(
+            count("escalatorCount", "Escalators", FacilityIcon.STAIRS),
+            count("footOverBridgeCount", "Foot overbridges", FacilityIcon.BRIDGE),
+            count("subwayCount", "Subways", FacilityIcon.SUBWAY),
             available("parkingAvailable", "Parking", FacilityIcon.PARKING),
-            available("foodPlazaAvailable", "Food plaza", FacilityIcon.FOOD),
-            count("entryCount", "Entrances", FacilityIcon.INFO),
-            count("exitCount", "Exits", FacilityIcon.INFO)
+            count("entryCount", "Entrances", FacilityIcon.ENTRY),
+            count("exitCount", "Exits", FacilityIcon.EXIT)
+        )),
+        FacilityGroup("Tickets & assistance", "Passenger help and ticket sales", FacilityIcon.TICKETING, listOfNotNull(
+            count("enquiryOfficeCount", "Enquiry offices", FacilityIcon.INFO),
+            count("bookingWindowCount", "Booking windows", FacilityIcon.TICKET),
+            available("passengerReservationWindowAvailable", "Reservation window", FacilityIcon.RESERVATION),
+            available("cashCoinSmartCardTicketVendingMachineAvailable", "Ticket vending machine", FacilityIcon.VENDING),
+            count("atmCount", "ATMs", FacilityIcon.ATM)
+        )),
+        FacilityGroup("Station information", "Passenger traffic and platforms", FacilityIcon.STATION, listOfNotNull(
+            text("stationCategory", "Station category", FacilityIcon.CATEGORY),
+            text("platforms", "Platforms", FacilityIcon.PLATFORM),
+            count("dailyPassengerCount", "Daily passengers", FacilityIcon.PEOPLE),
+            available("electronicTrainDisplayAvailable", "Train displays", FacilityIcon.DISPLAY)
         ))
     ).filter { it.facilities.isNotEmpty() }
 }
@@ -143,8 +159,8 @@ private fun AmenitiesResults(station: StationEntry, back: () -> Unit) {
             if (report != null && groups.isEmpty()) item { Text("No amenities reported for this station.") }
             items(groups, key = { it.title }) { group ->
                 val accent = when (group.icon) {
-                    FacilityIcon.SEAT -> colors.primary
-                    FacilityIcon.ACCESS -> colors.tertiary
+                    FacilityIcon.COMFORT, FacilityIcon.TICKETING -> colors.primary
+                    FacilityIcon.MOBILITY, FacilityIcon.REFRESHMENTS -> colors.tertiary
                     else -> colors.secondary
                 }
                 AmenityGroup(group, accent)
@@ -231,9 +247,18 @@ private fun AmenityGroup(group: FacilityGroup, accent: Color) {
 
 @Composable
 private fun FacilityValue(facility: Facility, accent: Color) {
+    val onError = MaterialTheme.colorScheme.onError
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        Surface(color = accent, shape = CircleShape, modifier = Modifier.size(6.dp)) {}
-        Text(facility.value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+        if (!facility.available) {
+            Canvas(Modifier.size(12.dp)) {
+                drawCircle(accent)
+                val ink = onError
+                drawLine(ink, center - Offset(2.dp.toPx(), 2.dp.toPx()), center + Offset(2.dp.toPx(), 2.dp.toPx()), 1.dp.toPx())
+                drawLine(ink, center - Offset(2.dp.toPx(), -2.dp.toPx()), center + Offset(2.dp.toPx(), -2.dp.toPx()), 1.dp.toPx())
+            }
+        }
+        Text(facility.value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+            color = if (facility.available) MaterialTheme.colorScheme.onSurface else accent)
     }
 }
 
@@ -247,7 +272,34 @@ private fun FacilityMark(icon: FacilityIcon, accent: Color, size: Dp) {
                 fun line(x: Int, y: Int, x2: Int, y2: Int) =
                     drawLine(accent, point(x, y), point(x2, y2), 1.5f * scale, StrokeCap.Round)
                 fun dot(x: Int, y: Int) = drawCircle(accent, 1.5f * scale, point(x, y))
+                fun box(left: Int, top: Int, right: Int, bottom: Int) {
+                    line(left, top, right, top)
+                    line(right, top, right, bottom)
+                    line(right, bottom, left, bottom)
+                    line(left, bottom, left, top)
+                }
                 when (icon) {
+                    FacilityIcon.COMFORT -> { box(4, 8, 16, 14); line(5, 8, 5, 5); line(15, 8, 15, 5); line(5, 5, 15, 5) }
+                    FacilityIcon.MOBILITY -> { line(3, 10, 17, 10); line(10, 3, 10, 17); dot(5, 5); dot(15, 15) }
+                    FacilityIcon.TICKETING -> { box(3, 5, 17, 15); line(3, 11, 17, 11); dot(10, 8) }
+                    FacilityIcon.STATION -> { box(5, 8, 15, 17); line(3, 8, 10, 3); line(10, 3, 17, 8); line(10, 13, 10, 17) }
+                    FacilityIcon.REFRESHMENTS -> { box(5, 7, 13, 15); line(13, 8, 17, 8); line(17, 8, 17, 12); line(17, 12, 13, 12) }
+                    FacilityIcon.CONNECTIONS -> { line(4, 15, 16, 5); line(10, 5, 16, 5); line(16, 5, 16, 11); dot(4, 15) }
+                    FacilityIcon.BENCH -> { line(3, 8, 17, 8); line(3, 12, 17, 12); line(5, 12, 5, 16); line(15, 12, 15, 16) }
+                    FacilityIcon.FAN -> { dot(10, 10); line(10, 8, 10, 3); line(8, 11, 4, 14); line(12, 11, 16, 14) }
+                    FacilityIcon.BRIDGE -> { line(2, 9, 18, 9); line(5, 9, 5, 16); line(15, 9, 15, 16); line(3, 6, 17, 6) }
+                    FacilityIcon.SUBWAY -> { line(3, 5, 7, 14); line(7, 14, 13, 14); line(13, 14, 17, 5); line(3, 17, 17, 17) }
+                    FacilityIcon.CATEGORY -> { box(5, 4, 15, 16); line(8, 8, 12, 8); line(8, 12, 12, 12) }
+                    FacilityIcon.PLATFORM -> { line(3, 7, 17, 7); line(3, 15, 17, 15); line(6, 10, 6, 13); line(14, 10, 14, 13) }
+                    FacilityIcon.PEOPLE -> { dot(6, 6); dot(14, 6); line(6, 10, 6, 16); line(14, 10, 14, 16) }
+                    FacilityIcon.TICKET -> { box(3, 6, 17, 14); line(12, 7, 12, 13); line(6, 10, 9, 10) }
+                    FacilityIcon.RESERVATION -> { box(5, 4, 15, 16); line(7, 10, 9, 12); line(9, 12, 13, 8) }
+                    FacilityIcon.VENDING -> { box(5, 3, 15, 17); line(7, 7, 13, 7); line(7, 13, 13, 13); dot(10, 10) }
+                    FacilityIcon.DISPLAY -> { box(3, 4, 17, 13); line(10, 13, 10, 17); line(7, 17, 13, 17) }
+                    FacilityIcon.ATM -> { box(4, 4, 16, 16); line(7, 8, 13, 8); line(8, 12, 12, 12) }
+                    FacilityIcon.ENTRY -> { line(4, 5, 4, 15); line(5, 10, 16, 10); line(16, 10, 12, 6); line(16, 10, 12, 14) }
+                    FacilityIcon.EXIT -> { line(16, 5, 16, 15); line(4, 10, 15, 10); line(4, 10, 8, 6); line(4, 10, 8, 14) }
+                    FacilityIcon.RAMP -> { line(3, 15, 17, 15); line(3, 15, 17, 6); line(17, 6, 17, 15) }
                     FacilityIcon.SEAT -> { line(5, 4, 5, 13); line(5, 11, 15, 11); line(15, 11, 15, 16); line(5, 13, 5, 16) }
                     FacilityIcon.WATER -> { line(10, 3, 5, 11); line(5, 11, 7, 16); line(7, 16, 13, 16); line(13, 16, 15, 11); line(15, 11, 10, 3) }
                     FacilityIcon.BED -> { line(3, 5, 3, 15); line(3, 12, 17, 12); line(17, 9, 17, 15); line(8, 9, 17, 9); dot(6, 9) }

@@ -6,7 +6,13 @@ import com.re.railexpert.screen.track.DevicePosition
 import com.re.railexpert.screen.track.nearestScheduledStop
 import com.re.railexpert.screen.track.selectDeviceFix
 import android.location.Location
+import com.re.railexpert.data.station.StationEntry
+import com.re.railexpert.screen.track.SampleTrain
+import com.re.railexpert.screen.track.TrackStop
+import com.re.railexpert.screen.track.mapPoint
+import com.re.railexpert.screen.track.routeMapConnections
 import com.re.railexpert.screen.track.scheduledOriginDate
+import com.re.railexpert.screen.track.withTimetableCoordinates
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -16,6 +22,24 @@ import java.time.LocalTime
 import java.time.ZonedDateTime
 
 class LiveTrackDataTest {
+    @Test
+    fun mapUsesTimetableCoordinatesAndBreaksAtGapsAndImplausibleJumps() {
+        val origin = TrackStop(StationEntry("HWH", "Howrah"), null, "17:35",
+            latitude = 22.583, longitude = 88.342)
+        val scheduled = TrackStop(StationEntry("KGP", "Kharagpur"), "19:15", "19:20",
+            distance = 115, latitude = 22.338, longitude = 87.325)
+        val missing = TrackStop(StationEntry("MID", "Passing station"), null, null, distance = 125, intermediate = true)
+        val wrong = TrackStop(StationEntry("END", "End"), null, null, distance = 130, latitude = 13.07, longitude = 80.26)
+        val live = SampleTrain("12663", "Howrah–Tiruchirappalli", listOf(
+            origin, scheduled.copy(latitude = 0.0, longitude = 0.0), missing, wrong
+        ))
+        val route = live.withTimetableCoordinates(live.copy(route = listOf(origin, scheduled))).route
+        assertEquals(scheduled.mapPoint(), route[1].mapPoint())
+        assertEquals(listOf(true, false, false), routeMapConnections(route, route.map { it.mapPoint() }))
+        val impossible = listOf(scheduled, wrong)
+        assertEquals(listOf(false), routeMapConnections(impossible, impossible.map { it.mapPoint() }))
+    }
+
     @Test
     fun usesNetworkFixWhenSatelliteFixIsStale() {
         val now = 120_000_000_000L

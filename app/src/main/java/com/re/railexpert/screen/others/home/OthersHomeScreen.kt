@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import com.re.railexpert.Hero
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -16,6 +15,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.re.railexpert.LandingHeader
+import androidx.compose.material3.LocalContentColor
+import com.re.railexpert.screen.others.FeatureGlyph
+import com.re.railexpert.screen.others.OtherFeatureIcon
 import com.re.railexpert.screen.others.cancelledtrains.CancelledTrainListCard
 import com.re.railexpert.screen.others.cancelledtrains.CancelledTrainListScreen
 import com.re.railexpert.screen.others.farepricecalculator.FarePriceCalculatorCard
@@ -49,14 +52,14 @@ internal fun OthersHomeScreen() {
     }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
+            columns = GridCells.Adaptive(minSize = 156.dp),
             modifier = Modifier.widthIn(max = 680.dp).fillMaxSize().testTag("Other tools"),
-            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
+            contentPadding = PaddingValues(16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
-                Hero("RailExpert", "Other", "Explore more railway tools.")
+                LandingHeader("Railway tools") { FeatureGlyph(OtherFeatureIcon.UPCOMING, LocalContentColor.current) }
             }
             item(key = "upcoming") { UpcomingTrainsCard { route = OtherRoute.UPCOMING } }
             item(key = "amenities") { StationAmenitiesCard { route = OtherRoute.AMENITIES } }

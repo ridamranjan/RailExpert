@@ -1,8 +1,6 @@
 package com.re.railexpert.screen.others
 
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
@@ -20,7 +18,6 @@ import kotlinx.coroutines.launch
 internal data class OtherReport(
     val report: RailwayReport?,
     val error: String?,
-    val loading: Boolean,
     val refresh: PreviewRefresh
 )
 
@@ -59,11 +56,10 @@ internal fun rememberOtherReport(
             }
         }
     }
-    return OtherReport(snapshot, error, loading, gate.copy(refresh = {
-        if (!loading && gate.seconds == 0L) {
-            gate.refresh()
-            if (enabled) scope.launch { fetch(force = true) }
-        }
+    return OtherReport(snapshot, error, gate.copy(refresh = {
+        val accepted = !loading && gate.refresh()
+        if (accepted && enabled) scope.launch { fetch(force = true) }
+        accepted
     }))
 }
 
@@ -73,7 +69,6 @@ internal fun OtherReportRefreshButton(state: OtherReport, live: Boolean, label: 
         PreviewRefreshButton(state.refresh)
         return
     }
-    if (state.refresh.seconds > 0) Text("${state.refresh.seconds}s", style = MaterialTheme.typography.labelSmall)
-    IconButton(state.refresh.refresh, enabled = !state.loading && state.refresh.seconds == 0L,
+    IconButton(onClick = { state.refresh.refresh() },
         modifier = Modifier.semantics { contentDescription = label }) { TrackIcon(TrackGlyph.REFRESH) }
 }

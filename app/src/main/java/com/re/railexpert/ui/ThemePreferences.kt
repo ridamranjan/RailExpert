@@ -43,14 +43,21 @@ internal enum class BackgroundDesign(val label: String) {
     RIPPLES("Ripple Rings"), LOOPS("Loops"), BRAID("Braid"), MOSAIC("Mosaic")
 }
 
-internal enum class BackgroundMotion(val label: String) { STATIC("Static"), ANIMATED("Animated") }
+internal enum class BackgroundMotion(val label: String) { STATIC("Static"), ANIMATED("Moving") }
+
+internal enum class BackgroundArtwork(val label: String) {
+    THEME("Theme design"), COAST("Coastal Sunrise"), HIGHLANDS("Hill Country"),
+    NIGHT("Night Express"), IMPORTED("Imported image")
+}
 
 internal data class ThemePreferences(
     val appearance: ThemeAppearance = ThemeAppearance.SYSTEM,
     val palette: ThemePalette = ThemePalette.OCEAN,
     val background: ThemeBackground = ThemeBackground.SOLID,
     val design: BackgroundDesign = BackgroundDesign.NONE,
-    val motion: BackgroundMotion = BackgroundMotion.STATIC
+    val motion: BackgroundMotion = BackgroundMotion.STATIC,
+    val artwork: BackgroundArtwork = BackgroundArtwork.THEME,
+    val importedVersion: String? = null
 ) {
     fun save(preferences: SharedPreferences) {
         preferences.edit()
@@ -59,6 +66,8 @@ internal data class ThemePreferences(
             .putString("theme_background", background.name)
             .putString("theme_background_design", design.name)
             .putString("theme_background_motion", motion.name)
+            .putString("theme_background_artwork", artwork.name)
+            .putString("theme_background_import", importedVersion)
             .apply()
     }
 
@@ -70,7 +79,10 @@ internal data class ThemePreferences(
             BackgroundDesign.entries.find { it.name == preferences.getString("theme_background_design", null) }
                 ?: BackgroundDesign.NONE,
             BackgroundMotion.entries.find { it.name == preferences.getString("theme_background_motion", null) }
-                ?: BackgroundMotion.STATIC
+                ?: BackgroundMotion.STATIC,
+            BackgroundArtwork.entries.find { it.name == preferences.getString("theme_background_artwork", null) }
+                ?: BackgroundArtwork.THEME,
+            preferences.getString("theme_background_import", null)
         )
     }
 }

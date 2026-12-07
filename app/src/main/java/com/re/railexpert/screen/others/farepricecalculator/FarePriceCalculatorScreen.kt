@@ -3,6 +3,8 @@ package com.re.railexpert.screen.others.farepricecalculator
 import android.app.DatePickerDialog
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.platform.LocalContext
@@ -26,6 +28,7 @@ import com.re.railexpert.screen.others.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import com.re.railexpert.screen.common.StationSearchFields
 import com.re.railexpert.screen.common.RailSuggestion
 import com.re.railexpert.screen.common.RailSuggestionField
@@ -62,6 +65,7 @@ private val fareEstimateSaver = listSaver<FareEstimate?, String>(
 internal fun FarePriceCalculatorScreen(back: () -> Unit) {
     val catalog = rememberOtherStations()
     val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     val context = LocalContext.current
     val assets = context.assets
     val trains by produceState<TrainCatalog?>(null, assets) {
@@ -212,12 +216,13 @@ internal fun FarePriceCalculatorScreen(back: () -> Unit) {
         return
     }
 
-    OtherScreen("Fare Price Calculator", back) { insets ->
+    OtherScreen("Fare Price Calculator", back, titleIcon = OtherFeatureIcon.FARE) { insets ->
         Column(Modifier.fillMaxSize().padding(insets).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             OtherResultHeader("Estimate your fare", if (fares == null) "Sample calculator" else "RailKit fares",
                 "Choose your train, date, route, class and quota.", OtherFeatureIcon.FARE)
             OtherPanel {
+                Text("Journey details", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 if (stationFirst && pair != null && !pairTrains.isNullOrEmpty()) {
                     val changeStations = TrainEntry("", "Change stations")
                     OptionDropdown("Train name or number", pairTrains + changeStations,
@@ -287,10 +292,19 @@ internal fun FarePriceCalculatorScreen(back: () -> Unit) {
                     catalog == null -> CircularProgressIndicator()
                     else -> Text("Station directory is unavailable.")
                 }
+                HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                Text("Ticket options", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OptionDropdown("Travel class", classes, selectedClass.orEmpty(), { it },
-                        { travelClass = it; error = null }, Modifier.weight(1f),
-                        leadingIcon = { SearchIcon(SearchGlyph.SEAT) })
+                    key(number, classes) {
+                        OptionDropdown("Class", classes, selectedClass.orEmpty(), { it },
+                            { travelClass = it; error = null }, Modifier.weight(1f),
+                            leadingIcon = { SearchIcon(SearchGlyph.SEAT) },
+                            menuModifier = Modifier.heightIn(max = 240.dp),
+                            onOpen = {
+                                focus.clearFocus()
+                                keyboard?.hide()
+                            })
+                    }
                     OptionDropdown("Quota", FareQuota.entries, quota, { "${it.label} (${it.name})" },
                         { quota = it; error = null }, Modifier.weight(1.25f),
                         selectedLabel = if (quota == FareQuota.SS) quota.name else quota.label,
@@ -319,7 +333,10 @@ internal fun FarePriceCalculatorScreen(back: () -> Unit) {
                         }
                     }
                 }
-                Button(calculate, Modifier.fillMaxWidth(), enabled = !loadingFare && selection != null ) {
+                Button(calculate, Modifier.fillMaxWidth().heightIn(min = 50.dp),
+                    enabled = !loadingFare && selection != null, shape = RoundedCornerShape(16.dp)) {
+                    FeatureGlyph(OtherFeatureIcon.FARE, LocalContentColor.current, Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text(if (loadingFare) "Checking fare…" else "Calculate fare")
                 }
             }
@@ -363,16 +380,11 @@ private fun FareResultScreen(
     editFare: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    OtherScreen("Fare estimate", editFare) { insets ->
+    OtherScreen("Fare estimate", editFare, titleIcon = OtherFeatureIcon.FARE) { insets ->
         Column(
             Modifier.fillMaxSize().padding(insets).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            FilledTonalButton(editFare, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                SearchIcon(SearchGlyph.RESET)
-                Spacer(Modifier.width(8.dp))
-                Text("Calculate another fare")
-            }
             Surface(
                 Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(26.dp),
@@ -380,7 +392,9 @@ private fun FareResultScreen(
                 contentColor = colors.onPrimaryContainer,
                 border = BorderStroke(1.dp, colors.primary.copy(alpha = .3f))
             ) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.background(Brush.linearGradient(listOf(
+                    colors.onPrimaryContainer.copy(alpha = .10f), colors.primaryContainer
+                ))).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Surface(Modifier.size(46.dp), shape = RoundedCornerShape(14.dp),
                             color = colors.primary, contentColor = colors.onPrimary) {
@@ -397,24 +411,23 @@ private fun FareResultScreen(
                         Text(date, style = MaterialTheme.typography.bodyMedium)
                     }
                     Text(journeyDetails, style = MaterialTheme.typography.bodyMedium)
+                    HorizontalDivider(color = colors.onPrimaryContainer.copy(alpha = .24f))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text("Estimated total", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                        Text("₹${fare.total}", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
             OtherPanel {
                 Text("Fare breakdown", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 fare.lines.forEach { (label, amount) -> FareLine(label, amount) }
-                HorizontalDivider()
-                Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp),
-                    color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
-                    Row(
-                        Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text("Estimated total", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                        Text("₹${fare.total}",
-                            style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    }
-                }
+
+            }
+            FilledTonalButton(editFare, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                SearchIcon(SearchGlyph.RESET)
+                Spacer(Modifier.width(8.dp))
+                Text("Calculate another fare")
             }
         }
     }

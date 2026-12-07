@@ -17,7 +17,7 @@ internal enum class ClockFormat(val label: String, val sample: String, private v
     fun format(time: TemporalAccessor, withSeconds: Boolean = false): String =
         (if (withSeconds) seconds else minutes).format(time)
 
-    fun formatText(value: String): String {
+    fun formatText(value: String, includeSeconds: Boolean = true): String {
         val text = stripRailwayZoneLabel(value)
         return clockToken.replace(text) { token ->
             if (durationSuffix.containsMatchIn(text.substring(token.range.last + 1)) ||
@@ -28,7 +28,7 @@ internal enum class ClockFormat(val label: String, val sample: String, private v
                 if (rawHour !in 1..12) return@replace token.value
                 rawHour % 12 + if (meridiem.equals("PM", ignoreCase = true)) 12 else 0
             }
-            format(LocalTime.of(displayHour, minute.toInt(), second.toIntOrNull() ?: 0), second.isNotEmpty())
+            format(LocalTime.of(displayHour, minute.toInt(), second.toIntOrNull() ?: 0), includeSeconds && second.isNotEmpty())
         }
     }
 }
