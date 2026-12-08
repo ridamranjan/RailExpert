@@ -11,7 +11,7 @@ Live enquiries can use the RailExpert adapter or, in personal debug builds, conn
 | 1. Project overview | Completed |
 | 2. Backend and API integration | Completed |
 | 3. UI and Design | Partially completed |
-| 4. Optimization | Optional |
+| 4. Optimization | Pending |
 
 The live enquiry flows integrate with the adapter. Home, Railway tools, and Settings include the route map, fare and delay views, and custom theme imports. The remaining UI work includes further polish and device testing. The hosted information link in Policies and Legal is currently unavailable.
 
